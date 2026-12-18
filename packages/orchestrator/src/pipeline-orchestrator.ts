@@ -273,6 +273,7 @@ export class FoundryOrchestrator {
           taskId: task.id,
           taskSlug: task.id,
           manifest,
+          ...(task.base_sha ? { baseRef: task.base_sha } : {}),
         });
         this.activeCrucibles.set(task.id, crucible);
       }
@@ -650,10 +651,7 @@ export class FoundryOrchestrator {
 
               if (latestMainTip.toLowerCase() !== baseMainSha.toLowerCase()) {
                 try {
-                  execFileSync("git", ["fetch", "origin"], {
-                    cwd: worktreePath,
-                    stdio: "ignore",
-                  });
+                  // Crucible worktrees share the bare mirror object store directly; rebase onto local commit SHA.
                   execFileSync("git", ["rebase", latestMainTip], {
                     cwd: worktreePath,
                     stdio: "ignore",

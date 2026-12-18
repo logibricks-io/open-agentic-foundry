@@ -196,8 +196,9 @@ export function extractDomOutlineFromHtml(html: string): DomOutline {
   const title = titleMatch?.[1] ? stripHtmlTags(titleMatch[1]) : "";
 
   const elements: DomOutlineElement[] = [];
+  const seenKeyedElements = new Set<string>();
   const tagRegex =
-    /<(h[1-6]|button|a|label|nav|main|section|form)([^>]*)>([\s\S]*?)<\/\1>/gi;
+    /<(h[1-6]|button|a|label|nav|main|section|form|span|p|div)([^>]*)>([\s\S]*?)<\/\1>/gi;
   let m = tagRegex.exec(html);
   while (m !== null) {
     const tag = (m[1] ?? "").toLowerCase();
@@ -206,6 +207,8 @@ export function extractDomOutlineFromHtml(html: string): DomOutline {
     const id = extractAttr(attrs, "id");
     const testId = extractAttr(attrs, "data-testid");
     const role = extractAttr(attrs, "role");
+    if (id) seenKeyedElements.add(`id:${id}`);
+    if (testId) seenKeyedElements.add(`testid:${testId}`);
     elements.push({
       tag,
       ...(id ? { id } : {}),
@@ -214,6 +217,34 @@ export function extractDomOutlineFromHtml(html: string): DomOutline {
       text: inner.slice(0, 200),
     });
     m = tagRegex.exec(html);
+  }
+
+  // Index any remaining HTML or custom element tags carrying `id`, `data-testid`, or `role`.
+  const anyAttrTagRegex = /<([a-z][a-z0-9-]*)\b([^>]*)\/?>/gi;
+  let am = anyAttrTagRegex.exec(html);
+  while (am !== null) {
+    const tag = (am[1] ?? "").toLowerCase();
+    if (tag !== "input") {
+      const attrs = am[2] ?? "";
+      const id = extractAttr(attrs, "id");
+      const testId = extractAttr(attrs, "data-testid");
+      const role = extractAttr(attrs, "role");
+      const hasNewKey =
+        (id && !seenKeyedElements.has(`id:${id}`)) ||
+        (testId && !seenKeyedElements.has(`testid:${testId}`));
+      if (hasNewKey) {
+        if (id) seenKeyedElements.add(`id:${id}`);
+        if (testId) seenKeyedElements.add(`testid:${testId}`);
+        elements.push({
+          tag,
+          ...(id ? { id } : {}),
+          ...(testId ? { testId } : {}),
+          ...(role ? { role } : {}),
+          text: "",
+        });
+      }
+    }
+    am = anyAttrTagRegex.exec(html);
   }
 
   const inputValues: string[] = [];

@@ -11,6 +11,7 @@ export default defineConfig({
       "packages/*/test/**/*.test.ts",
       "tests/guards/**/*.guard.test.ts",
       "tests/chaos/**/*.chaos.test.ts",
+      "tests/proving-ground/**/*.proving.test.ts",
     ],
     setupFiles: [path.join(rootDir, "tests/setup/testenv.ts")],
     testTimeout: 15_000,
