@@ -7,7 +7,10 @@ import {
 import { type Clock, SystemClock } from "@foundry/contracts";
 import {
   CrucibleSandboxManager,
+  extractRepoNameFromSlug,
   HostSlotGovernor,
+  HourlyResourceSweeper,
+  type HourlySweepReport,
   ProcessGroupSupervisor,
   reapProcessGroupById,
 } from "@foundry/crucible-sandbox";
@@ -47,6 +50,9 @@ export interface FoundryDaemonRuntimeOptions {
   heavySlots?: number;
   shadowMergeOnly?: boolean;
   pollIntervalMs?: number;
+  diskWatermarkPct?: number;
+  diskUsagePctProvider?: (targetPath: string) => number;
+  previewArtifactsDir?: string;
   clock?: Clock;
   customDrivers?: Iterable<AgentDriver>;
 }
@@ -59,11 +65,13 @@ export class FoundryDaemonRuntime {
   public readonly decisionGateway: DecisionGatewayService;
   public readonly webhookServer: DecisionWebhookServer;
   public readonly orchestrator: FoundryOrchestrator;
+  public readonly resourceSweeper: HourlyResourceSweeper;
   public readonly clock: Clock;
 
   private readonly supervisor = new ProcessGroupSupervisor();
   private readonly shadowMergeOnly: boolean;
   private readonly pollIntervalMs: number;
+  private readonly previewArtifactsDir?: string;
   private pollTimer: NodeJS.Timeout | null = null;
   private tickInFlight: Promise<void> | null = null;
   private stopped = false;
@@ -72,6 +80,7 @@ export class FoundryDaemonRuntime {
     this.clock = options.clock ?? new SystemClock();
     this.shadowMergeOnly = options.shadowMergeOnly ?? false;
     this.pollIntervalMs = options.pollIntervalMs ?? 2_000;
+    this.previewArtifactsDir = options.previewArtifactsDir;
 
     const dataDir = path.resolve(options.dataDir);
     this.stateStore = new FoundryStateStore({
@@ -83,6 +92,14 @@ export class FoundryDaemonRuntime {
       dataDir,
       worktreeRoot: options.worktreeRoot,
       allowTempRootForTesting: options.allowTempRootForTesting,
+    });
+
+    this.resourceSweeper = new HourlyResourceSweeper({
+      crucibleManager: this.crucibleManager,
+      dataDir,
+      diskWatermarkPct: options.diskWatermarkPct,
+      diskUsagePctProvider: options.diskUsagePctProvider,
+      clock: this.clock,
     });
 
     this.slotGovernor = new HostSlotGovernor({
@@ -201,6 +218,38 @@ export class FoundryDaemonRuntime {
     }
 
     return { pipelineReport, soakEvaluatedCount };
+  }
+
+  public async runHourlySweep(
+    projects: ReadonlyArray<{ projectId: string; repoSlug: string; defaultBranch: string }>,
+  ): Promise<HourlySweepReport> {
+    const nonTerminalStates = [
+      "QUEUED",
+      "TRIAGING",
+      "IMPLEMENTING",
+      "ANVIL_GATING",
+      "VISUAL_QA",
+      "REVIEWING",
+      "AWAITING_HUMAN",
+      "READY_TO_MERGE",
+    ] as const;
+
+    const activeSlugs = new Set<string>();
+    for (const st of nonTerminalStates) {
+      for (const t of this.stateStore.listTasksByState(st)) {
+        activeSlugs.add(t.id);
+      }
+    }
+
+    return this.resourceSweeper.sweep({
+      activeTaskSlugs: activeSlugs,
+      projects: projects.map((p) => ({
+        projectId: p.projectId,
+        repoName: extractRepoNameFromSlug(p.repoSlug),
+        defaultBranch: p.defaultBranch,
+      })),
+      previewArtifactsDir: this.previewArtifactsDir,
+    });
   }
 
   public async start(): Promise<{ webhookBaseUrl: string; reclaimedLeases: ReclaimedLeaseReport[] }> {

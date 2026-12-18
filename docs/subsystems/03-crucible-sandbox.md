@@ -17,6 +17,7 @@
 | `packages/crucible-sandbox/src/process-supervisor.ts` | `ProcessGroupSupervisor`, `reapProcessGroupById`, `isProcessGroupAlive`, `isPidAlive` | Spawns external processes with `detached: true` (`pgid === pid`) and terminates `-pgid` (`SIGTERM` → grace poll → `SIGKILL` until `ESRCH`), leaving zero orphaned grandchild processes. |
 | `packages/crucible-sandbox/src/semaphores.ts` | `HostSlotGovernor` | Enforces concurrent `Light` slots (default `4`) and exclusive `Heavy` verification slots (default `1`) with `P0..P3` priority queueing, abort/timeout cleanup, and idempotent `SlotPermit.release()`. |
 | `packages/crucible-sandbox/src/crucible-manager.ts` | `BareMirrorPool`, `CrucibleSandboxManager` | Manages `<mirrorDir>/<projectId>.git` bare mirrors and detached worktrees; `reapCrucible` in `verified-merged` mode fails closed unless `git status --porcelain` is empty and `git merge-base --is-ancestor` confirms `HEAD` is merged into `targetRef`. |
+| `packages/crucible-sandbox/src/resource-sweeper.ts` | `HourlyResourceSweeper`, `HourlySweepReport` | Reclaims inactive leftover worktrees only after clean `git status --porcelain` and `git merge-base --is-ancestor` verification (preserving dirty/unmerged worktrees untouched), prunes stale ephemeral backing services, and evicts aged UI preview recording directories oldest-first when disk usage crosses `FOUNDRY_DISK_GC_WATERMARK_PCT` (`75%`). |
 
 ## 3. Verification
 

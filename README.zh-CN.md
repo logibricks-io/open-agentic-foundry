@@ -16,8 +16,8 @@
 
 ## 状态
 
-**Alpha（Milestone 1–3 已完成 —— 核心控制面、`foundry` CLI、Tier-1 混沌测试与 Tier-2 八大对抗陷阱靶场已全绿验证）。**  
-全部 9 大运行时子包（`@foundry/contracts`、`@foundry/state-store`、`@foundry/crucible-sandbox`、`@foundry/anvil-gates`、`@foundry/agent-drivers`、`@foundry/visual-qa`、`@foundry/decision-gateway`、`@foundry/orchestrator`、`@foundry/cli`）、11 份子系统契约文档（[docs/subsystems/README.md](docs/subsystems/README.md)）、开源零泄露守卫（`tests/guards/`）、Tier-1 `SIGKILL` 崩溃自愈混沌套件（`tests/chaos/`）以及 Tier-2 八大对抗陷阱合成靶场（`tests/proving-ground/`）均已落盘验证；下一步为真实目标业务仓 Shadow Burn-In（Milestone 4）与 72 小时无人值守宿主浸泡（Milestone 5）。
+**v0.1.0-alpha（Milestone 1–5 已全部完成 —— 完整控制面、`foundry` CLI、八大对抗陷阱靶场、多仓影子演练与 7×24h `launchd` 守护套件全绿验证）。**  
+全部 9 大运行时子包（`@foundry/contracts`、`@foundry/state-store`、`@foundry/crucible-sandbox`、`@foundry/anvil-gates`、`@foundry/agent-drivers`、`@foundry/visual-qa`、`@foundry/decision-gateway`、`@foundry/orchestrator`、`@foundry/cli`）、11 份子系统契约文档（[docs/subsystems/README.md](docs/subsystems/README.md)）、五大决策通知与回调通道（`CLI`、`GitHub`、企业微信 `WeCom`、`Slack`、飞书 `Feishu`）、本地工业级状态面板与指标端点（`/dashboard` 与 `/metrics`）、Mac mini `launchd` 常驻部署套件（[deploy/macos-launchd/README.md](deploy/macos-launchd/README.md)）、Tier-1/Tier-4 混沌与 72 小时浸泡测试（`tests/chaos/`）以及 Tier-2/Tier-3 八大对抗陷阱与跨仓配对影子演练套件（`tests/proving-ground/`）均已完整落盘验证。
 
 ---
 

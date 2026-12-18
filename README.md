@@ -16,8 +16,8 @@ A standalone, polyglot-agnostic autonomous software R&D control plane for engine
 
 ## Status
 
-**Alpha (Milestones 1–3 Complete — Core Control Plane, `foundry` CLI, Tier-1 Chaos Suite & Tier-2 8-Trap Proving Ground Verified).**  
-All nine workspace packages (`@foundry/contracts`, `@foundry/state-store`, `@foundry/crucible-sandbox`, `@foundry/anvil-gates`, `@foundry/agent-drivers`, `@foundry/visual-qa`, `@foundry/decision-gateway`, `@foundry/orchestrator`, and `@foundry/cli`), subsystem specifications ([docs/subsystems/README.md](docs/subsystems/README.md)), OSS zero-leakage dies (`tests/guards/`), Tier-1 `SIGKILL` crash-recovery chaos suite (`tests/chaos/`), and Tier-2 8-trap synthetic proving ground (`tests/proving-ground/`) are implemented and verified. Production target-cartridge shadow burn-in (Milestone 4) and 72-hour `launchd` host burn-in (Milestone 5) come next.
+**v0.1.0-alpha (Milestones 1–5 Complete — Full Control Plane, `foundry` CLI, 8-Trap Proving Ground, Multi-Repo Shadow Burn-In & 24/7 `launchd` Daemon Verified).**  
+All nine workspace packages (`@foundry/contracts`, `@foundry/state-store`, `@foundry/crucible-sandbox`, `@foundry/anvil-gates`, `@foundry/agent-drivers`, `@foundry/visual-qa`, `@foundry/decision-gateway`, `@foundry/orchestrator`, and `@foundry/cli`), subsystem specifications ([docs/subsystems/README.md](docs/subsystems/README.md)), enterprise webhook adapters (`CLI`, `GitHub`, `WeCom`, `Slack`, `Feishu`), local telemetry console (`/dashboard` & `/metrics`), macOS 24/7 daemon installer ([deploy/macos-launchd/README.md](deploy/macos-launchd/README.md)), Tier-1/Tier-4 chaos & 72h burn-in suites (`tests/chaos/`), and Tier-2/Tier-3 single-repo & multi-repo proving ground suites (`tests/proving-ground/`) are implemented and verified.
 
 ---
 
