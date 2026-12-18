@@ -89,6 +89,79 @@ describe("@foundry/decision-gateway — Parking, HTTPS/HTTP Webhooks, CLI, GitHu
     );
   });
 
+  it("returns the task audit with its active ticket and task-scoped events", async () => {
+    const taskId = "task-audit-parked";
+    const sha = "a1b2c3d4".repeat(5);
+    const { fencingToken } = seedImplementingTask(taskId, sha);
+    const gateway = new DecisionGatewayService({
+      stateStore: store,
+      hmacSecret: SYNTHETIC_HMAC_SECRET,
+      clock,
+    });
+    const { task, ticket } = await gateway.parkTask({
+      ticketId: "tkt-audit-1",
+      taskId,
+      fencingToken,
+      reason: "SPEC_CONFLICT",
+      tldr: "Choose how to resolve the specification conflict.",
+      baseHeadSha: sha,
+      options: [
+        {
+          id: "resume",
+          label: "Resume Implementation",
+          description: "Proceed with the current specification.",
+          effect: "RESUME",
+          resume_state: "IMPLEMENTING",
+          granted_redline_globs: [],
+        },
+      ],
+    });
+    const queuedTask = store.enqueueTask({
+      id: "task-audit:queued",
+      projectId: "acme-core-platform",
+      title: "Queued audit task",
+    });
+
+    server = new DecisionWebhookServer({ gateway });
+    const baseUrl = await server.start();
+    const response = await fetch(`${baseUrl}/api/v1/tasks/${taskId}/audit`);
+
+    expect(response.status).toBe(200);
+    const auditEvents = store.listAuditEvents(taskId);
+    expect(auditEvents.map(({ eventType }) => eventType)).toEqual([
+      "TASK_ENQUEUED",
+      "TASK_CLAIMED",
+      "TASK_STATE_TRANSITIONED",
+      "TASK_PARKED_AWAITING_HUMAN",
+    ]);
+    expect(await response.json()).toEqual({ task, activeTicket: ticket, auditEvents });
+
+    const queuedResponse = await fetch(
+      `${baseUrl}/api/v1/tasks/${encodeURIComponent(queuedTask.id)}/audit`,
+    );
+    expect(queuedResponse.status).toBe(200);
+    expect(await queuedResponse.json()).toEqual({
+      task: queuedTask,
+      activeTicket: null,
+      auditEvents: store.listAuditEvents(queuedTask.id),
+    });
+  });
+
+  it("returns 404 with a task-specific error when the audited task is missing", async () => {
+    const gateway = new DecisionGatewayService({
+      stateStore: store,
+      hmacSecret: SYNTHETIC_HMAC_SECRET,
+      clock,
+    });
+    server = new DecisionWebhookServer({ gateway });
+    const baseUrl = await server.start();
+
+    const response = await fetch(`${baseUrl}/api/v1/tasks/task-audit-missing/audit`);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Task not found" });
+  });
+
   it("parks task non-blockingly (invoking onSlotsReleased) and resolves via LocalDecisionCliClient", async () => {
     const sha = "a1b2c3d4".repeat(5);
     const { fencingToken } = seedImplementingTask("task-cli-1", sha);

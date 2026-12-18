@@ -22,7 +22,16 @@
 | `packages/decision-gateway/src/adapters/slack-interactive.ts` | `SlackInteractiveAdapter` | Verifies `X-Slack-Signature` (`v0=<hmac_sha256>`) and `X-Slack-Request-Timestamp` `±300s` replay window over form-encoded or JSON Block Kit `block_actions` payloads (`slack-webhook`). |
 | `packages/decision-gateway/src/adapters/feishu-card.ts` | `FeishuCardAdapter` | Verifies `X-Lark-Signature` (`SHA-256(timestamp + nonce + encryptKey + rawBody)`), `±300s` `X-Lark-Request-Timestamp`, `url_verification` token handshakes, and interactive card button `foundry_action` callbacks (`feishu-card`). |
 
-## 3. Verification
+## 3. Task audit endpoint
+
+`GET /api/v1/tasks/:taskId/audit` reads the same records as `foundry status --task ID --json`. URL-encode the task ID as a single path segment.
+
+- `200 OK` returns `{ task, activeTicket, auditEvents }`. `activeTicket` contains the ticket referenced by `task.active_ticket_id`, or `null` if there is no linked ticket. `auditEvents` contains audit records keyed by the task ID in ascending sequence order.
+- `404 Not Found` returns `{ "error": "Task not found" }` when the task ID is absent from the state store.
+
+The response uses `Cache-Control: no-store`. The gateway binds to loopback by default. Deployments that expose the full audit records over a non-loopback listener should restrict access to trusted operators.
+
+## 4. Verification
 
 ```bash
 pnpm guard:oss

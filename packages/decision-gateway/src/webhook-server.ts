@@ -256,6 +256,24 @@ export class DecisionWebhookServer {
         return;
       }
 
+      const taskAuditMatch = /^\/api\/v1\/tasks\/([^/]+)\/audit$/.exec(pathname);
+      if (method === "GET" && taskAuditMatch?.[1]) {
+        const taskId = decodeURIComponent(taskAuditMatch[1]);
+        const store = this.gateway.stateStore;
+        const task = store.getTask(taskId);
+        if (!task) {
+          this.writeJson(res, 404, { error: "Task not found" });
+          return;
+        }
+
+        const activeTicket = task.active_ticket_id
+          ? store.getDecisionTicket(task.active_ticket_id)
+          : null;
+        const auditEvents = store.listAuditEvents(task.id);
+        this.writeJson(res, 200, { task, activeTicket, auditEvents });
+        return;
+      }
+
       if (method === "GET" && pathname === "/api/v1/dashboard/state") {
         this.writeJson(
           res,
