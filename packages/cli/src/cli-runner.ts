@@ -130,11 +130,34 @@ export async function runFoundryCli(
     // -------------------------------------------------------------------------
     if (subcommand === "init") {
       const targetDir = path.resolve(cwd, getStringFlag(parsed.flags, "target") ?? ".");
+      const siblingRaw = getStringFlag(parsed.flags, "sibling-link");
+      const siblingLinks = siblingRaw
+        ? siblingRaw
+            .split(",")
+            .map((entry) => entry.trim())
+            .filter((entry) => entry.length > 0)
+            .map((entry) => {
+              const sep = entry.indexOf(":");
+              if (sep <= 0 || sep === entry.length - 1) {
+                throw new FailClosedError(
+                  "SCHEMA_INVALID",
+                  `Invalid --sibling-link "${entry}" (expected <relativeAlias>:<upstreamProjectId>)`,
+                );
+              }
+              return {
+                alias: entry.slice(0, sep),
+                upstreamProjectId: entry.slice(sep + 1),
+              };
+            })
+        : undefined;
+
       const result = initializeTargetCartridge({
         targetDir,
         projectId: getStringFlag(parsed.flags, "project-id"),
         repoSlug: getStringFlag(parsed.flags, "repo"),
         defaultBranch: getStringFlag(parsed.flags, "branch"),
+        siblingLinks,
+        withGuardDie: getBooleanFlag(parsed.flags, "with-guard-die"),
         force: getBooleanFlag(parsed.flags, "force"),
       });
 

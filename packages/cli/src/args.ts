@@ -14,6 +14,7 @@ const BOOLEAN_FLAGS = new Set([
   "shadow-merge",
   "direct-store",
   "allow-temp-worktree-root",
+  "with-guard-die",
 ]);
 
 export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {

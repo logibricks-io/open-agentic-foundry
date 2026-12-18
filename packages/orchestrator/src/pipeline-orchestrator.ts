@@ -58,6 +58,7 @@ export interface ExecutePipelineTaskOptions {
   executeReleasePublishCommands?: boolean;
   visualScenePlanOverride?: VisualScenePlan;
   visualOutputBaseDir?: string;
+  pairedUpstreamWorktrees?: Readonly<Record<string, string>>;
   shadowMergeOnly?: boolean;
 }
 
@@ -194,6 +195,13 @@ export class FoundryOrchestrator {
     return this.activeCrucibles.get(taskId);
   }
 
+  public discardActiveShadowCrucible(taskId: string): void {
+    const handle = this.activeCrucibles.get(taskId);
+    if (!handle) return;
+    this.crucibleManager.reapCrucible(handle, { mode: "force-aborted" });
+    this.activeCrucibles.delete(taskId);
+  }
+
   /**
    * Claims the next queued task (or resumes an existing task ready to continue after webhook approval)
    * and drives it deterministically through Roles 1 -> 2 -> 3 -> Anvil G1-G4 -> (Role 5) -> Role 4 -> Role 6.
@@ -274,6 +282,9 @@ export class FoundryOrchestrator {
           taskSlug: task.id,
           manifest,
           ...(task.base_sha ? { baseRef: task.base_sha } : {}),
+          ...(options.pairedUpstreamWorktrees
+            ? { pairedUpstreamWorktrees: options.pairedUpstreamWorktrees }
+            : {}),
         });
         this.activeCrucibles.set(task.id, crucible);
       }

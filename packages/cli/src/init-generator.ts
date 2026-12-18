@@ -108,6 +108,8 @@ export interface InitCartridgeOptions {
   projectId?: string;
   repoSlug?: string;
   defaultBranch?: string;
+  siblingLinks?: ReadonlyArray<{ alias: string; upstreamProjectId: string }>;
+  withGuardDie?: boolean;
   force?: boolean;
 }
 
@@ -154,7 +156,11 @@ export function initializeTargetCartridge(options: InitCartridgeOptions): InitCa
         standards_file: "docs/code-standards.md",
         subsystem_docs_dir: "docs/subsystems",
       },
-      sibling_links: [],
+      sibling_links: (options.siblingLinks ?? []).map((s) => ({
+        alias: s.alias,
+        upstream_project_id: s.upstreamProjectId,
+        mode: "paired-capsule-or-main-mirror",
+      })),
       downstream_dependents: [],
     },
     sandbox: {
@@ -176,7 +182,7 @@ export function initializeTargetCartridge(options: InitCartridgeOptions): InitCa
       subsystem_ownership: [],
     },
     verification: {
-      guards_cmd: stack.guardsCmd,
+      guards_cmd: options.withGuardDie ? "node .foundry/guards.mjs" : stack.guardsCmd,
       targeted_test_cmd: stack.targetedTestCmd,
       typecheck_cmd: stack.typecheckCmd,
       unit_test_cmd: stack.unitTestCmd,
@@ -266,6 +272,34 @@ export function initializeTargetCartridge(options: InitCartridgeOptions): InitCa
     }
   }
   fs.mkdirSync(path.join(targetDir, "docs", "subsystems"), { recursive: true });
+
+  if (options.withGuardDie) {
+    const guardDieRel = ".foundry/guards.mjs";
+    const guardDieAbs = path.join(targetDir, guardDieRel);
+    if (!fs.existsSync(guardDieAbs) || options.force) {
+      fs.writeFileSync(
+        guardDieAbs,
+        [
+          'import { execFileSync } from "node:child_process";',
+          'import fs from "node:fs";',
+          'const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\\0").filter(Boolean);',
+          "const secretRe = /\\b(?:gh[pousr]_[A-Za-z0-9]{30,}|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,})\\b/;",
+          "for (const rel of files) {",
+          "  if (!fs.existsSync(rel) || fs.statSync(rel).isDirectory()) continue;",
+          '  const text = fs.readFileSync(rel, "utf8");',
+          "  if (secretRe.test(text)) {",
+          '    process.stderr.write(`[cartridge-guard] secret token detected in ${rel}\\n`);',
+          "    process.exit(1);",
+          "  }",
+          "}",
+          'process.stdout.write(`[cartridge-guard] OK (${files.length} tracked files checked)\\n`);',
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      createdContextFiles.push(guardDieRel);
+    }
+  }
 
   return {
     manifestPath,

@@ -627,6 +627,74 @@ export class FoundryStateStore {
     });
   }
 
+  public getPairedCapsule(capsuleId: string): PairedCapsule | null {
+    this.assertOpen();
+    const row = this.db
+      .prepare("SELECT * FROM paired_capsules WHERE id = ?")
+      .get(capsuleId) as
+      | {
+          id: string;
+          upstream_task_id: string;
+          downstream_task_ids_json: string;
+          status: string;
+          created_at: string;
+          updated_at: string;
+        }
+      | undefined;
+
+    if (!row) {
+      return null;
+    }
+
+    return PairedCapsuleSchema.parse({
+      id: row.id,
+      upstream_task_id: row.upstream_task_id,
+      downstream_task_ids: parseJsonFailClosed<unknown>(
+        row.downstream_task_ids_json,
+        `paired_capsules.downstream_task_ids.${row.id}`,
+      ),
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    });
+  }
+
+  public updatePairedCapsuleStatus(
+    capsuleId: string,
+    status: PairedCapsule["status"],
+    actorId = "control-plane",
+  ): PairedCapsule {
+    return this.runImmediateTransaction(() => {
+      const existing = this.getPairedCapsule(capsuleId);
+      if (!existing) {
+        throw new FailClosedError(
+          "UNKNOWN_READ_FAILURE",
+          `PairedCapsule "${capsuleId}" does not exist`,
+        );
+      }
+      const nowIso = this.clock.nowIso();
+      const updated = PairedCapsuleSchema.parse({
+        ...existing,
+        status,
+        updated_at: nowIso,
+      });
+
+      this.db
+        .prepare("UPDATE paired_capsules SET status = ?, updated_at = ? WHERE id = ?")
+        .run(updated.status, updated.updated_at, updated.id);
+
+      this.appendAuditEventInTx({
+        eventType: "PAIRED_CAPSULE_STATUS_UPDATED",
+        entityType: "paired_capsule",
+        entityId: updated.id,
+        actorId,
+        payload: { fromStatus: existing.status, toStatus: updated.status },
+      });
+
+      return updated;
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Monotonic Fencing Leases
   // ---------------------------------------------------------------------------

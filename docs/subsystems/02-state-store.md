@@ -12,7 +12,7 @@
 | Table | Purpose & Mechanical Invariant |
 | :--- | :--- |
 | `schema_migrations` | Rejects databases created by unknown future schema versions (`UNKNOWN_STATE_STORE_FAILURE`). |
-| `projects` & `paired_capsules` | Stores validated `CartridgeManifest` JSON, bare mirror locations, and cross-repo paired task capsules. |
+| `projects` & `paired_capsules` | Stores validated `CartridgeManifest` JSON, bare mirror locations, and cross-repo paired task capsules (`createPairedCapsule`, `getPairedCapsule`, `updatePairedCapsuleStatus`). |
 | `tasks` | Stores the 13-state task lifecycle, priority queue index `(state, priority ASC, created_at ASC)`, candidate/reviewed/merged commit SHAs, and granted redline globs. |
 | `lease_sequences` & `leases` | Issues strictly monotonic `fencing_token` integers per `resource_key` across releases, expirations, and daemon restarts. Live leases (`expires_at_ms > clock.nowMs()`) are never preempted. |
 | `decision_tickets`, `decision_resolutions`, `webhook_deliveries` | Persists HMAC-signed `DecisionTicket` records, `webhook_deliveries` replay-prevention IDs, and `hmac_verified = 1` human resolutions. |
