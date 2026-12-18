@@ -14,6 +14,9 @@ importers:
       '@foundry/anvil-gates':
         specifier: workspace:*
         version: link:packages/anvil-gates
+      '@foundry/cli':
+        specifier: workspace:*
+        version: link:packages/cli
       '@foundry/contracts':
         specifier: workspace:*
         version: link:packages/contracts
@@ -59,6 +62,36 @@ importers:
       '@foundry/crucible-sandbox':
         specifier: workspace:*
         version: link:../crucible-sandbox
+
+  packages/cli:
+    dependencies:
+      '@foundry/agent-drivers':
+        specifier: workspace:*
+        version: link:../agent-drivers
+      '@foundry/anvil-gates':
+        specifier: workspace:*
+        version: link:../anvil-gates
+      '@foundry/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@foundry/crucible-sandbox':
+        specifier: workspace:*
+        version: link:../crucible-sandbox
+      '@foundry/decision-gateway':
+        specifier: workspace:*
+        version: link:../decision-gateway
+      '@foundry/orchestrator':
+        specifier: workspace:*
+        version: link:../orchestrator
+      '@foundry/state-store':
+        specifier: workspace:*
+        version: link:../state-store
+      '@foundry/visual-qa':
+        specifier: workspace:*
+        version: link:../visual-qa
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/contracts:
     dependencies:

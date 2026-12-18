@@ -16,17 +16,20 @@
   },
   "packageManager": "pnpm@10.33.0",
   "scripts": {
+    "foundry": "node ./packages/cli/bin/foundry.mjs",
     "guard:oss": "node ./scripts/guard-oss.mjs",
     "build": "tsc -b",
     "typecheck": "tsc -b && tsc --noEmit -p tsconfig.tests.json",
     "test": "tsc -b && vitest run",
     "test:guards": "tsc -b && vitest run tests/guards",
     "test:chaos": "tsc -b && vitest run tests/chaos",
+    "test:proving-ground": "tsc -b && vitest run tests/proving-ground",
     "clean": "tsc -b --clean"
   },
   "devDependencies": {
     "@foundry/agent-drivers": "workspace:*",
     "@foundry/anvil-gates": "workspace:*",
+    "@foundry/cli": "workspace:*",
     "@foundry/contracts": "workspace:*",
     "@foundry/crucible-sandbox": "workspace:*",
     "@foundry/decision-gateway": "workspace:*",

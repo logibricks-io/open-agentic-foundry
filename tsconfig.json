@@ -14,6 +14,7 @@
     { "path": "./packages/anvil-gates" },
     { "path": "./packages/agent-drivers" },
     { "path": "./packages/visual-qa" },
-    { "path": "./packages/orchestrator" }
+    { "path": "./packages/orchestrator" },
+    { "path": "./packages/cli" }
   ]
 }

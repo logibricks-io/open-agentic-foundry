@@ -1,0 +1,36 @@
+{
+  "name": "@foundry/cli",
+  "version": "0.1.0",
+  "description": "Command-line interface (`foundry`) for Open Agentic Foundry: init, doctor, enqueue, status, decide, retro, and daemon.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "bin": {
+    "foundry": "./bin/foundry.mjs"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "dependencies": {
+    "@foundry/agent-drivers": "workspace:*",
+    "@foundry/anvil-gates": "workspace:*",
+    "@foundry/contracts": "workspace:*",
+    "@foundry/crucible-sandbox": "workspace:*",
+    "@foundry/decision-gateway": "workspace:*",
+    "@foundry/orchestrator": "workspace:*",
+    "@foundry/state-store": "workspace:*",
+    "@foundry/visual-qa": "workspace:*",
+    "yaml": "^2.9.1"
+  }
+}

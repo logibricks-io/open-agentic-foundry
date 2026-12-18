@@ -16,6 +16,7 @@ Before modifying a subsystem, read its owning reference and verify the linked so
 | **[8. 7-Agent Orchestrator & Multi-Repo DAG](08-orchestrator.md)** | `packages/orchestrator` | Priority intake queue, issue claim locks, cross-repo `PairedCapsule` execution, adversarial review loop, `--match-head-commit` fencing merge, and worktree auto-cleanup. |
 | **[9. Staged Soak Release Promoter](09-release-promoter.md)** | `packages/orchestrator/release` | Automated multi-channel release promotion (`edge` → `rc` → `stable` / `canary` → `ga`), soak-window verification, `Urgent:` bypass handling, and auto-filed degradation tracking issues. |
 | **[10. Nightly Retro & Four-Stage Flywheel](10-nightly-retro.md)** | `packages/orchestrator/retro` | Nightly commit/CI forensic scan advancing `LESSONS.md` (`Spark`), counting `Seen` days, and generating promotion PRs to `docs/code-standards.md` (`Alloy`) and `tests/guards/` (`Die`). |
+| **[11. Control-Plane CLI & Daemon Entrypoint](11-cli.md)** | `packages/cli` | `foundry` binary (`init`, `doctor`, `enqueue`, `status`, `decide`, `retro`, `daemon`) and `FoundryDaemonRuntime` composition root. |
 
 ## Maintaining Subsystem References
 

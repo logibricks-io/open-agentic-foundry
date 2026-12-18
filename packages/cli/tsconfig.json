@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    { "path": "../contracts" },
+    { "path": "../state-store" },
+    { "path": "../crucible-sandbox" },
+    { "path": "../anvil-gates" },
+    { "path": "../agent-drivers" },
+    { "path": "../visual-qa" },
+    { "path": "../decision-gateway" },
+    { "path": "../orchestrator" }
+  ]
+}
