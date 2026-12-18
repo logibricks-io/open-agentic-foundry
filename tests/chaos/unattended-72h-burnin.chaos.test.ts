@@ -104,14 +104,14 @@ describe("Tier-4 / Milestone 5: macOS launchd Installer & 72-Hour Unattended Hos
     }
     expect(tmpRootExit).toBe(1);
 
-    // 3. Valid configuration renders both plists with mode 0600 and passes `plutil -lint` on macOS!
+    // 3. Valid configuration renders both plists with mode 0600 and passes `plutil -lint` on macOS (and renders cleanly on Linux CI where os.tmpdir() is /tmp)!
     execFileSync("bash", [INSTALL_SCRIPT_PATH, "--render-only", renderOut], {
       stdio: "pipe",
       env: {
         ...process.env,
         FOUNDRY_DECISION_HMAC_SECRET: BURNIN_HMAC_SECRET,
-        FOUNDRY_WORKTREE_ROOT: path.join(tempRoot, "custom-host-worktrees"),
-        FOUNDRY_DATA_DIR: safeDataDir,
+        FOUNDRY_WORKTREE_ROOT: "/var/lib/foundry/worktrees.repo",
+        FOUNDRY_DATA_DIR: "/var/lib/foundry/data",
       },
     });
 

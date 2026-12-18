@@ -75,9 +75,10 @@ esac
 OUT_DIR="${LAUNCH_AGENTS_DIR}"
 if [[ "${MODE}" == "render-only" ]]; then
   OUT_DIR="${RENDER_DIR}"
+  mkdir -p "${OUT_DIR}"
+else
+  mkdir -p "${OUT_DIR}" "${FOUNDRY_DATA_DIR}" "${FOUNDRY_LOG_DIR}" "${FOUNDRY_WORKTREE_ROOT}"
 fi
-
-mkdir -p "${OUT_DIR}" "${FOUNDRY_DATA_DIR}" "${FOUNDRY_LOG_DIR}" "${FOUNDRY_WORKTREE_ROOT}"
 
 render_template() {
   local src="$1"

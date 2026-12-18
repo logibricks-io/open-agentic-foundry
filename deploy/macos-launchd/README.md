@@ -15,7 +15,7 @@ This directory provides unattended macOS `launchd` service templates and a fail-
 pnpm install --frozen-lockfile
 pnpm build
 
-# Render and validate plists with `plutil -lint` without loading into launchctl:
+# Render and validate plists with `plutil -lint` without mutating host data/worktree directories or loading into launchctl:
 FOUNDRY_DECISION_HMAC_SECRET="$(openssl rand -hex 32)" \
 FOUNDRY_WORKTREE_ROOT="${HOME}/Documents/GitHub/worktrees.repo" \
 bash ./deploy/macos-launchd/install-launchd.sh --render-only ./.scratch/launchd-preview
