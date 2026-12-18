@@ -25,6 +25,7 @@
     "clean": "tsc -b --clean"
   },
   "devDependencies": {
+    "@foundry/anvil-gates": "workspace:*",
     "@foundry/contracts": "workspace:*",
     "@foundry/crucible-sandbox": "workspace:*",
     "@foundry/decision-gateway": "workspace:*",

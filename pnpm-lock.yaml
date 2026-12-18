@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@foundry/anvil-gates':
+        specifier: workspace:*
+        version: link:packages/anvil-gates
       '@foundry/contracts':
         specifier: workspace:*
         version: link:packages/contracts
@@ -29,6 +32,15 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+
+  packages/anvil-gates:
+    dependencies:
+      '@foundry/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@foundry/crucible-sandbox':
+        specifier: workspace:*
+        version: link:../crucible-sandbox
 
   packages/contracts:
     dependencies:

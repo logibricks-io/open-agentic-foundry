@@ -10,6 +10,7 @@
     { "path": "./packages/contracts" },
     { "path": "./packages/state-store" },
     { "path": "./packages/crucible-sandbox" },
-    { "path": "./packages/decision-gateway" }
+    { "path": "./packages/decision-gateway" },
+    { "path": "./packages/anvil-gates" }
   ]
 }
