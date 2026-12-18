@@ -1,0 +1,25 @@
+{
+  "name": "@foundry/agent-drivers",
+  "version": "0.1.0",
+  "description": "Heterogeneous headless coding agent CLI drivers, 3D Stall/Spin-Loop Watchdog, orthogonal model-family enforcement, and quota-exhaustion failover.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@foundry/contracts": "workspace:*",
+    "@foundry/crucible-sandbox": "workspace:*"
+  }
+}

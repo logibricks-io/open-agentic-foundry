@@ -25,6 +25,7 @@
     "clean": "tsc -b --clean"
   },
   "devDependencies": {
+    "@foundry/agent-drivers": "workspace:*",
     "@foundry/anvil-gates": "workspace:*",
     "@foundry/contracts": "workspace:*",
     "@foundry/crucible-sandbox": "workspace:*",
