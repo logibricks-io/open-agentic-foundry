@@ -266,7 +266,7 @@ function renderTicketRowsHtml(openTickets: readonly DashboardOpenTicketView[]): 
 
 function renderTaskRowsHtml(recentTasks: readonly DashboardRecentTaskView[]): string {
   if (recentTasks.length === 0) {
-    return `<tr><td colspan="7" class="muted">No tasks recorded in SQLite WAL ledger.</td></tr>`;
+    return `<tr><td colspan="8" class="muted">No tasks recorded in SQLite WAL ledger.</td></tr>`;
   }
   return recentTasks
     .map((t) => {
@@ -279,6 +279,7 @@ function renderTaskRowsHtml(recentTasks: readonly DashboardRecentTaskView[]): st
         <td class="mono">${escapeHtml(sha)}</td>
         <td class="mono muted">${escapeHtml(formatUtcTimestamp(t.updatedAt))}</td>
         <td>${escapeHtml(t.title)}</td>
+        <td><button type="button" class="btn" data-inspect-task="${escapeHtml(t.id)}">AUDIT</button></td>
       </tr>`;
     })
     .join("");
@@ -579,8 +580,21 @@ export function renderDashboardHtml(snapshot: ControlPlaneStatusSnapshot): strin
       <div class="panel-title">Recent Control-Plane Tasks</div>
       <div class="table-scroll">
         <table>
-          <thead><tr><th>Task ID</th><th>Priority</th><th>State</th><th>Project</th><th>Commit</th><th>Updated (UTC)</th><th>Title</th></tr></thead>
+          <thead><tr><th>Task ID</th><th>Priority</th><th>State</th><th>Project</th><th>Commit</th><th>Updated (UTC)</th><th>Title</th><th>Ledger</th></tr></thead>
           <tbody id="tasks-tbody">${taskTableRows}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" id="audit-drawer" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap">
+        <div class="panel-title" id="audit-drawer-title" style="margin-bottom:0">Task Audit Ledger Inspector</div>
+        <button type="button" class="btn" id="btn-close-audit">CLOSE</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Seq</th><th>Event Type</th><th>Timestamp (UTC)</th><th>Fence</th><th>Event SHA-256</th><th>Payload</th></tr></thead>
+          <tbody id="audit-drawer-tbody"></tbody>
         </table>
       </div>
     </div>
@@ -670,7 +684,7 @@ export function renderDashboardHtml(snapshot: ControlPlaneStatusSnapshot): strin
 
       function renderTasks(recentTasks) {
         if (!recentTasks || recentTasks.length === 0) {
-          return '<tr><td colspan="7" class="muted">No tasks recorded in SQLite WAL ledger.</td></tr>';
+          return '<tr><td colspan="8" class="muted">No tasks recorded in SQLite WAL ledger.</td></tr>';
         }
         return recentTasks.map((t) => {
           const sha = String(t.mergedSha || t.candidateSha || "").slice(0, 8) || "—";
@@ -681,7 +695,8 @@ export function renderDashboardHtml(snapshot: ControlPlaneStatusSnapshot): strin
             "<td>" + esc(t.projectId) + "</td>" +
             '<td class="mono">' + esc(sha) + "</td>" +
             '<td class="mono muted">' + esc(fmtUtc(t.updatedAt)) + "</td>" +
-            "<td>" + esc(t.title) + "</td></tr>";
+            "<td>" + esc(t.title) + "</td>" +
+            '<td><button type="button" class="btn" data-inspect-task="' + esc(t.id) + '">AUDIT</button></td></tr>';
         }).join("");
       }
 
@@ -753,9 +768,50 @@ export function renderDashboardHtml(snapshot: ControlPlaneStatusSnapshot): strin
         });
       }
 
+      const auditDrawer = document.getElementById("audit-drawer");
+      const auditDrawerTitle = document.getElementById("audit-drawer-title");
+      const auditDrawerTbody = document.getElementById("audit-drawer-tbody");
+      const btnCloseAudit = document.getElementById("btn-close-audit");
+
+      if (btnCloseAudit && auditDrawer) {
+        btnCloseAudit.addEventListener("click", () => {
+          auditDrawer.style.display = "none";
+        });
+      }
+
       document.addEventListener("click", async (ev) => {
         const target = ev.target;
         if (!(target instanceof HTMLElement)) return;
+
+        const inspectTaskId = target.getAttribute("data-inspect-task");
+        if (inspectTaskId && auditDrawer && auditDrawerTbody && auditDrawerTitle) {
+          try {
+            const resp = await fetch("/api/v1/tasks/" + encodeURIComponent(inspectTaskId) + "/audit", { cache: "no-store" });
+            if (!resp.ok) {
+              showBanner("[HALT] Unable to load audit trail for " + inspectTaskId, true);
+              return;
+            }
+            const data = await resp.json();
+            auditDrawerTitle.textContent = "Task Audit Ledger Inspector — " + inspectTaskId + " [" + String(data.task?.state || "") + "]";
+            const events = Array.isArray(data.auditEvents) ? data.auditEvents : [];
+            auditDrawerTbody.innerHTML = events.length === 0
+              ? '<tr><td colspan="6" class="muted">No audit events recorded.</td></tr>'
+              : events.map((e) =>
+                  "<tr>" +
+                  '<td class="mono">' + String(e.seq ?? "") + "</td>" +
+                  '<td class="mono">' + esc(e.eventType) + "</td>" +
+                  '<td class="mono muted">' + esc(fmtUtc(e.createdAt)) + "</td>" +
+                  '<td class="mono">' + esc(e.fencingToken ?? "—") + "</td>" +
+                  '<td class="mono">' + esc(String(e.eventHash || "").slice(0, 12)) + "</td>" +
+                  '<td class="mono">' + esc(JSON.stringify(e.payload || {})) + "</td></tr>"
+                ).join("");
+            auditDrawer.style.display = "block";
+            auditDrawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          } catch (err) {
+            showBanner("[HALT] Failed loading task audit: " + String(err), true);
+          }
+          return;
+        }
 
         const copyCmd = target.getAttribute("data-copy-cli");
         if (copyCmd) {

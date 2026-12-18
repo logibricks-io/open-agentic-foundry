@@ -282,6 +282,21 @@ export class FoundryOrchestrator {
     const manifest = project.manifest;
     this.repoGraph.registerManifest(manifest);
 
+    // Keep task lease alive across multi-minute real-LLM implementation & review turns.
+    const heartbeatEveryMs = Math.max(20, Math.floor(leaseTtlMs / 3));
+    const leaseHeartbeatTimer = setInterval(() => {
+      try {
+        this.stateStore.heartbeatLease({
+          resourceKey: `task:${task.id}`,
+          fencingToken,
+          ttlMs: leaseTtlMs,
+        });
+      } catch {
+        // Lease was cleanly released by parkTask or final merge completion.
+      }
+    }, heartbeatEveryMs);
+    leaseHeartbeatTimer.unref?.();
+
     // Acquire Light Slot for triage, Crucible provisioning, implementation, and G1-G4 gates.
     let lightPermit = await this.slotGovernor.acquireLight(task.id, {
       priority: task.priority,
@@ -1003,6 +1018,7 @@ export class FoundryOrchestrator {
         });
 
         if (mergeRes.status === "REBASE_REQUIRED") {
+          clearInterval(leaseHeartbeatTimer);
           task = this.stateStore.transitionTaskState({
             taskId: task.id,
             fencingToken,
@@ -1050,6 +1066,7 @@ export class FoundryOrchestrator {
         reviewerDriverId: reviewerDriverUsed,
       };
     } finally {
+      clearInterval(leaseHeartbeatTimer);
       releaseLightSafely();
     }
   }

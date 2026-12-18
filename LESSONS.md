@@ -83,3 +83,9 @@ Read this file at Turn 0 before changing code.
 - Rule: Poll unleased resumable in-flight states (`claimNextResumableTask`) before `QUEUED`, and re-hydrate existing `.git` worktrees (`reattachExistingCrucible`) when `task.attempt_count > 0`.
 - Evidence: packages/orchestrator/src/pipeline-orchestrator.ts
 - Seen: 1× (2026-12-18)
+
+**Active orchestrator turns must heartbeat task leases periodically across multi-minute LLM runs.**
+- Why: Real coding and orthogonal review turns (`codex` + `Anvil G1-G4` + `grok`) can legitimately exceed a single 5-minute `leaseTtlMs` window (`3m00s + 3m38s`), causing `STALE_FENCING_TOKEN` rejection on the post-review state write if the lease is never heartbeated.
+- Rule: Start an unref'd periodic `heartbeatLease` timer (`leaseTtlMs / 3`) for the duration of `processNextOrResumedTask` and always clear it in `finally`.
+- Evidence: packages/orchestrator/src/pipeline-orchestrator.ts, dogfood-task-audit-api
+- Seen: 1× (2026-12-18)

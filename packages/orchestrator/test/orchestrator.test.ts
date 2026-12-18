@@ -523,4 +523,92 @@ describe("@foundry/orchestrator — End-to-End 7-Agent Loop, Rebase, Soak Promot
     );
     expect(afterDay3.updatedStandardsMarkdown).toContain(recurringIncident.ruleTitle);
   });
+
+  it("heartbeats active task lease automatically across long multi-minute implementer and reviewer turns", async () => {
+    const slowImplementer = new ScriptedFakeAgentDriver({
+      driverId: "codex",
+      modelFamily: "openai",
+      handler: async (req) => {
+        const wt = req.worktreePath;
+        await new Promise((r) => setTimeout(r, 45));
+        clock.advanceMs(60);
+        await new Promise((r) => setTimeout(r, 45));
+        clock.advanceMs(60);
+
+        fs.writeFileSync(
+          path.join(wt, "packages/billing/discount.mjs"),
+          "export function calcNet(price, discount) {\n  return Math.max(0, price - Math.max(0, discount));\n}\n",
+          "utf8",
+        );
+        fs.writeFileSync(
+          path.join(wt, "packages/billing/discount.test.mjs"),
+          [
+            'import test from "node:test";',
+            'import assert from "node:assert/strict";',
+            'import { calcNet } from "./discount.mjs";',
+            'test("calcNet", () => { assert.equal(calcNet(100, 20), 80); });',
+            "",
+          ].join("\n"),
+          "utf8",
+        );
+        git(wt, ["add", "-A"]);
+        git(wt, ["commit", "-m", buildValidG4Message("fix(billing): fix discount calculation under short lease TTL")]);
+        return { ok: true, outputText: "implemented" };
+      },
+    });
+
+    const slowReviewer = new ScriptedFakeAgentDriver({
+      driverId: "grok",
+      modelFamily: "xai",
+      handler: async () => {
+        await new Promise((r) => setTimeout(r, 45));
+        clock.advanceMs(60);
+        return {
+          ok: true,
+          outputText: JSON.stringify({ approved: true, summary: "Orthogonal Grok approved." }),
+        };
+      },
+    });
+
+    const customManifest: CartridgeManifest = {
+      ...manifest,
+      agents: {
+        ...manifest.agents!,
+        implementer: { primary: "codex", fallback: "kimi", max_turns: 4 },
+        reviewer: { primary: "grok", fallback: "kimi", require_orthogonal_family: true },
+      },
+    };
+    store.upsertProject({
+      manifest: customManifest,
+      bareMirrorPath: crucibleManager.mirrorPool.getMirrorPath(customManifest.project.id),
+    });
+
+    const orchestrator = new FoundryOrchestrator({
+      stateStore: store,
+      crucibleManager,
+      slotGovernor,
+      roleDispatcher: new HeterogeneousRoleDispatcher([slowImplementer, slowReviewer]),
+      decisionGateway: new DecisionGatewayService({
+        stateStore: store,
+        hmacSecret: TEST_HMAC_SECRET,
+        clock,
+      }),
+      clock,
+    });
+
+    store.enqueueTask({
+      id: "task-heartbeat-ttl",
+      projectId: customManifest.project.id,
+      title: "Verify automatic task lease heartbeating across 180ms with 90ms lease TTL",
+      priority: 0,
+    });
+
+    // Total simulated elapsed clock is 180ms (> 90ms initial leaseTtlMs!), kept alive by automatic 30ms heartbeats!
+    const report = await orchestrator.processNextOrResumedTask({
+      leaseTtlMs: 90,
+    });
+    expect(report.status).toBe("SOAKING");
+    expect(report.implementerDriverId).toBe("codex");
+    expect(report.reviewerDriverId).toBe("grok");
+  });
 });

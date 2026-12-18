@@ -347,10 +347,12 @@ export function createGrokDriver(binary = "grok"): HeadlessCliAgentDriver {
     driverId: "grok",
     binary,
     modelFamily: "xai",
-    buildArgs: (prompt) => [
+    buildArgs: (prompt, request) => [
       "--always-approve",
       "--no-memory",
       "--no-subagents",
+      "--disable-web-search",
+      ...(request.role === "reviewer" ? ["--max-turns", "8"] : []),
       "--output-format",
       "stream-json",
       "-p",
