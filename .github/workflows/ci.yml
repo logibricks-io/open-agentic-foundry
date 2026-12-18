@@ -1,0 +1,63 @@
+name: Foundry Control-Plane CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-guard:
+    name: OSS Hygiene, Typecheck, 4-Tier Proving Suite & Gate G4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Enable Corepack & pnpm 10.33.0
+        run: corepack enable && corepack prepare pnpm@10.33.0 --activate
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Gate G2 — Public Open-Source Zero-Leakage & Architecture Boundary Guard
+        run: pnpm guard:oss
+
+      - name: TypeScript Build & Workspace Project References Typecheck
+        run: pnpm typecheck
+
+      - name: Deterministic Unit, Chaos, 72h Burn-In & 8-Trap Proving Ground Suite
+        run: pnpm test
+
+      - name: Gate G4 — Verify Commit Audit Ledger on Recent Commits
+        run: |
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { parseCommitAuditLedger } from "./packages/contracts/dist/index.js";
+            const msg = execFileSync("git", ["log", "-1", "--format=%B", "HEAD"], { encoding: "utf8" });
+            const parsed = parseCommitAuditLedger(msg);
+            console.log("[Gate G4 OK]", parsed.type, parsed.scope, "->", parsed.subject);
+          '
+
+  docker-build:
+    name: Reproducible Multi-Stage Docker Image Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: verify-and-guard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build open-agentic-foundry container image
+        run: docker build -t open-agentic-foundry:ci .

@@ -160,6 +160,10 @@ export class SandboxEnvironmentBuilder {
       env.GIT_CONFIG_NOSYSTEM = "1";
       env.GIT_TERMINAL_PROMPT = "0";
       env.GIT_ASKPASS = "";
+      env.GIT_AUTHOR_NAME = "LogiBricks.AI Labs";
+      env.GIT_AUTHOR_EMAIL = "contact@logibricks.ai";
+      env.GIT_COMMITTER_NAME = "LogiBricks.AI Labs";
+      env.GIT_COMMITTER_EMAIL = "contact@logibricks.ai";
     }
 
     env.PATH = `${shimsDir}${path.delimiter}${env.PATH ?? "/usr/bin:/bin"}`;

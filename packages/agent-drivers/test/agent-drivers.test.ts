@@ -8,6 +8,8 @@ import {
   createAntigravityDriver,
   createClaudeCodeDriver,
   createCodexDriver,
+  createGrokDriver,
+  createKimiDriver,
   HeterogeneousRoleDispatcher,
   OpenAICompatDriver,
   ScriptedFakeAgentDriver,
@@ -266,5 +268,97 @@ describe("@foundry/agent-drivers — Heterogeneous CLI Drivers, 3D Watchdog & Qu
     expect(deadlocked.attempts).toHaveLength(6);
     expect(deadlocked.attempts.slice(0, 3).every((a) => a.driverId === "claude-code")).toBe(true);
     expect(deadlocked.attempts.slice(3).every((a) => a.driverId === "cursor")).toBe(true);
+  });
+
+  it("parses real Codex item.completed, Kimi stream-json (filtering meta lines), and Grok stream-json (filtering thinking deltas)", async () => {
+    const fakeCodex = path.join(tempDir, "fake-codex.sh");
+    fs.writeFileSync(
+      fakeCodex,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' '${JSON.stringify({ type: "thread.started", thread_id: "t-01" })}'`,
+        `printf '%s\\n' '${JSON.stringify({
+          type: "item.completed",
+          item: {
+            id: "item_1",
+            type: "agent_message",
+            text: '{"approved":true,"summary":"codex-verified"}',
+          },
+        })}'`,
+      ].join("\n") + "\n",
+      { mode: 0o755 },
+    );
+    const codexOut = await createCodexDriver(fakeCodex).executeTurn({
+      taskId: "t-codex",
+      role: "reviewer",
+      turnNumber: 1,
+      prompt: "Review commit",
+      worktreePath: tempDir,
+    });
+    expect(codexOut.ok).toBe(true);
+    expect(codexOut.outputText).toBe('{"approved":true,"summary":"codex-verified"}');
+
+    const fakeKimi = path.join(tempDir, "fake-kimi.sh");
+    fs.writeFileSync(
+      fakeKimi,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' '${JSON.stringify({ role: "meta", type: "system.version", version: "2.10.1" })}'`,
+        `printf '%s\\n' '${JSON.stringify({
+          role: "assistant",
+          content: '{"approved":true,"summary":"kimi-verified"}',
+        })}'`,
+        `printf '%s\\n' '${JSON.stringify({
+          role: "meta",
+          type: "session.resume_hint",
+          content: "To resume: kimi -r 123",
+        })}'`,
+      ].join("\n") + "\n",
+      { mode: 0o755 },
+    );
+    const kimiOut = await createKimiDriver(fakeKimi).executeTurn({
+      taskId: "t-kimi",
+      role: "reviewer",
+      turnNumber: 1,
+      prompt: "Review commit",
+      worktreePath: tempDir,
+    });
+    expect(kimiOut.ok).toBe(true);
+    expect(kimiOut.outputText).toBe('{"approved":true,"summary":"kimi-verified"}');
+
+    const fakeGrok = path.join(tempDir, "fake-grok.sh");
+    fs.writeFileSync(
+      fakeGrok,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' '${JSON.stringify({
+          type: "thinking",
+          subtype: "delta",
+          text: "Thinking about diff...",
+        })}'`,
+        `printf '%s\\n' '${JSON.stringify({
+          type: "assistant",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: '{"approved":true,"summary":"grok-verified"}' }],
+          },
+        })}'`,
+        `printf '%s\\n' '${JSON.stringify({
+          type: "result",
+          subtype: "success",
+          result: '{"approved":true,"summary":"grok-verified"}',
+        })}'`,
+      ].join("\n") + "\n",
+      { mode: 0o755 },
+    );
+    const grokOut = await createGrokDriver(fakeGrok).executeTurn({
+      taskId: "t-grok",
+      role: "reviewer",
+      turnNumber: 1,
+      prompt: "Review commit",
+      worktreePath: tempDir,
+    });
+    expect(grokOut.ok).toBe(true);
+    expect(grokOut.outputText).toBe('{"approved":true,"summary":"grok-verified"}');
   });
 });

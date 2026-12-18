@@ -60,6 +60,7 @@ export interface ExecutePipelineTaskOptions {
   visualOutputBaseDir?: string;
   pairedUpstreamWorktrees?: Readonly<Record<string, string>>;
   shadowMergeOnly?: boolean;
+  runSandboxInstallCmd?: boolean;
 }
 
 export interface PipelineExecutionReport {
@@ -326,6 +327,29 @@ export class FoundryOrchestrator {
       const worktreePath = crucible.paths.worktreePath;
       let baseMainSha = task.base_sha ?? crucible.baseSha;
 
+      const shouldRunInstall =
+        options.runSandboxInstallCmd ??
+        (process.env.FOUNDRY_TESTENV_ACTIVE !== "1" &&
+          fs.existsSync(path.join(worktreePath, "package.json")) &&
+          !fs.existsSync(path.join(worktreePath, "node_modules")));
+
+      if (shouldRunInstall && manifest.sandbox.install_cmd.trim().length > 0) {
+        const installArgv = tokenizeCommand(manifest.sandbox.install_cmd);
+        const installRes = await this.supervisor.run({
+          command: installArgv.command,
+          args: installArgv.args,
+          cwd: worktreePath,
+          env: crucible.sandboxEnv.env,
+          timeoutMs: 300_000,
+        });
+        if (installRes.timedOut || installRes.exitCode !== 0) {
+          throw new FailClosedError(
+            "SUBSYSTEM_INVARIANT_VIOLATION",
+            `Cartridge sandbox.install_cmd failed in "${worktreePath}": ${installRes.stderr || installRes.stdout}`,
+          );
+        }
+      }
+
       // Role 2: Harm-First Ambiguity / Spec-Conflict Gate before burning Implementer tokens.
       if (task.state === "TRIAGING" && options.specConflictSummary && manifest.decision_gateway.park_on_ambiguity) {
         const parked = await this.decisionGateway.parkTask({
@@ -408,8 +432,24 @@ export class FoundryOrchestrator {
               [
                 `Task ${task.id}: ${task.title}`,
                 isReset ? "[WATCHDOG FALLBACK CONTEXT RESET]" : `Turn ${String(turnNum)}`,
+                `Working directory (isolated Crucible git worktree): ${worktreePath}`,
+                [
+                  "MANDATORY COMPLETION CONTRACT (Anvil Gates G1-G4):",
+                  "1. Implement the requested change cleanly, compile/build (`pnpm build` if applicable), and add or update a real behavioral test matching `boundaries.test_globs`.",
+                  `2. Avoid touching redline files (${manifest.boundaries.harm_redline_globs.join(", ")}) unless explicitly requested.`,
+                  "3. Stage and commit ALL changes onto HEAD (`git add -A && git commit`) leaving `git status --porcelain` completely empty.",
+                  "4. Your commit message MUST follow Conventional Commits (`fix(scope): subject` or `feat(scope): subject`) and include these 3 ordered Gate G4 audit sections (replace the descriptions with real text, leaving NO angle-bracket or curly-brace placeholder tokens):",
+                  "   Before-fix reproduction (base HEAD):",
+                  "   - Describe the exact pre-change missing behavior or failing test",
+                  "   Verified (local worktree):",
+                  "   - List the exact build, guard, and test commands run",
+                  "   - Revert-to-Red check: Explain what fails when production code is reverted",
+                  "   Not run: List out-of-scope external systems",
+                ].join("\n"),
                 turn0Context,
-                lastFeedback ? `Reviewer / Gate Feedback:\n${lastFeedback}` : "",
+                lastFeedback
+                  ? `Reviewer / Gate Feedback (fix and commit/amend onto HEAD):\n${lastFeedback}`
+                  : "",
                 prevErr ? `Previous Turn Error:\n${prevErr}` : "",
               ]
                 .filter((s) => s.length > 0)
@@ -490,12 +530,23 @@ export class FoundryOrchestrator {
         // Deterministic Non-LLM Anvil Gates (G1 -> G2 -> G3 -> G4)
         // ---------------------------------------------------------------------
         if (task.state === "ANVIL_GATING") {
+          const headSubject = execFileSync("git", ["log", "-1", "--format=%s", "HEAD"], {
+            cwd: worktreePath,
+            encoding: "utf8",
+          }).trim();
+          const inferredTaskKind: RevertToRedTaskKind = /^feat(?:\([^)]+\))?!?:/.test(headSubject)
+            ? "feature"
+            : /^(?:docs|chore|ci)(?:\([^)]+\))?!?:/.test(headSubject)
+              ? "docs-only"
+              : "bugfix";
+          const effectiveTaskKind = options.taskKind ?? inferredTaskKind;
+
           const grantedGlobs = this.stateStore.getGrantedRedlineGlobs(task.id);
           const anvilReport = await this.anvilPipeline.run({
             worktreePath,
             baseRefOrSha: baseMainSha,
             manifest,
-            taskKind: options.taskKind ?? "bugfix",
+            taskKind: effectiveTaskKind,
             grantedRedlineGlobs: grantedGlobs,
             enforceSubsystemDocSync: options.enforceSubsystemDocSync ?? false,
             sandboxEnv: crucible.sandboxEnv.env,
@@ -774,11 +825,12 @@ export class FoundryOrchestrator {
                   role: "reviewer",
                   turnNumber: round + 1,
                   prompt: [
-                    `Adversarial review for task ${task.id} at HEAD ${headToReview}.`,
+                    `Orthogonal Adversarial Review for task "${task.id}" (${task.title}) in git worktree ${worktreePath} (base ${baseMainSha}..HEAD ${headToReview}).`,
+                    `Inspect \`git show --stat ${headToReview}\` and \`git diff ${baseMainSha}..${headToReview}\` directly in the repository.`,
                     latestAnvilReport?.requiresReviewerBodyStubMutation
-                      ? "MANDATORY: Gate G3 recorded PASSED_COMPILE_RED_NEW_SYMBOL; verify body-stub mutation safety."
-                      : "",
-                    'Respond with JSON {"approved":boolean,"summary":"...","quantifiedFindings":[...]}.',
+                      ? "MANDATORY: Gate G3 recorded PASSED_COMPILE_RED_NEW_SYMBOL; verify the new feature test checks real runtime behavior and is not a trivial symbol-existence stub."
+                      : "Anvil Gates G1-G4 (including mechanical Revert-to-Red) already passed.",
+                    'Output ONLY a final JSON object of the exact form {"approved":boolean,"summary":"...","quantifiedFindings":["..."]} (do not wrap in prose).',
                   ]
                     .filter((s) => s.length > 0)
                     .join("\n"),

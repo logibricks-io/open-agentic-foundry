@@ -24,6 +24,29 @@ export interface HeadlessCliDriverSpec {
 function defaultParseJsonLine(parsed: Record<string, unknown>): AgentStreamEvent {
   const now = Date.now();
   const typeField = typeof parsed.type === "string" ? parsed.type : "";
+  const roleField = typeof parsed.role === "string" ? parsed.role : "";
+
+  if (
+    typeField === "thinking" ||
+    typeField === "system" ||
+    typeField === "user" ||
+    roleField === "meta"
+  ) {
+    return { timestampMs: now, kind: "status", content: JSON.stringify(parsed) };
+  }
+
+  // Codex CLI (`codex exec --json`) JSONL format: `{"type":"item.completed","item":{"type":"agent_message","text":"..."}}`
+  if (
+    typeField === "item.completed" &&
+    typeof parsed.item === "object" &&
+    parsed.item !== null
+  ) {
+    const item = parsed.item as { type?: unknown; text?: unknown };
+    if (item.type === "agent_message" && typeof item.text === "string") {
+      return { timestampMs: now, kind: "text", content: item.text };
+    }
+    return { timestampMs: now, kind: "status", content: JSON.stringify(parsed) };
+  }
 
   if (typeof parsed.result === "string") {
     return { timestampMs: now, kind: "text", content: parsed.result };
@@ -264,7 +287,16 @@ export function createCodexDriver(binary = "codex"): HeadlessCliAgentDriver {
     driverId: "codex",
     binary,
     modelFamily: "openai",
-    buildArgs: (prompt) => ["exec", "--json", prompt],
+    buildArgs: (prompt, request) =>
+      request.role === "reviewer"
+        ? ["exec", "--json", "--ephemeral", "-s", "read-only", prompt]
+        : [
+            "exec",
+            "--json",
+            "--ephemeral",
+            "--dangerously-bypass-approvals-and-sandbox",
+            prompt,
+          ],
   });
 }
 
@@ -306,7 +338,7 @@ export function createKimiDriver(binary = "kimi"): HeadlessCliAgentDriver {
     driverId: "kimi",
     binary,
     modelFamily: "moonshot",
-    buildArgs: (prompt) => ["run", "--json", "-p", prompt],
+    buildArgs: (prompt) => ["--output-format", "stream-json", "-p", prompt],
   });
 }
 
@@ -315,7 +347,22 @@ export function createGrokDriver(binary = "grok"): HeadlessCliAgentDriver {
     driverId: "grok",
     binary,
     modelFamily: "xai",
-    buildArgs: (prompt) => ["exec", "--json", "-p", prompt],
+    buildArgs: (prompt) => [
+      "--always-approve",
+      "--no-memory",
+      "--no-subagents",
+      "--output-format",
+      "stream-json",
+      "-p",
+      prompt,
+    ],
+    parseJsonStreamLine: (parsed) => {
+      const now = Date.now();
+      if (parsed.type === "result" && typeof parsed.result === "string") {
+        return { timestampMs: now, kind: "text", content: parsed.result };
+      }
+      return { timestampMs: now, kind: "status", content: JSON.stringify(parsed) };
+    },
   });
 }
 
