@@ -7,7 +7,7 @@ Before modifying a subsystem, read its owning reference and verify the linked so
 | Subsystem | Package / Path | Responsibility Summary |
 | :--- | :--- | :--- |
 | **[1. Cartridge Manifest & Core Contracts](01-contracts.md)** | `packages/contracts` | Zod v4 schemas for `.foundry/manifest.yaml`, `Task`, `PairedCapsule`, `Lease`, `DecisionTicket`, `DecisionResolution`, and `CommitAuditLedger`. |
-| **2. Persistent State & Lease Fencing** | `packages/state-store` | SQLite WAL persistence, monotonic fencing-token leases, atomic state transitions, crash recovery of expired leases, and release soak ledger. |
+| **[2. Persistent State & Lease Fencing](02-state-store.md)** | `packages/state-store` | SQLite WAL persistence, monotonic fencing-token leases, atomic state transitions, crash recovery of expired leases, and release soak ledger. |
 | **3. Crucible Worktree & Process Sandbox** | `packages/crucible-sandbox` | Bare git mirror cache, detached worktree lifecycle under `$FOUNDRY_WORKTREE_ROOT`, `SiblingLinkResolver`, ephemeral `HOME`/stand-in `PATH` isolation, `PGID` process-group reaping, and `Light`/`Heavy` host semaphores. |
 | **4. Anvil Mechanical Gates (`G1–G4`)** | `packages/anvil-gates` | Pre-execution `HarmFirstScanner`, OSS secret/binary/path guard, **`Mechanical Revert-to-Red Verifier`**, and commit-body audit ledger validator. |
 | **5. Heterogeneous Agent Drivers & Watchdog** | `packages/agent-drivers` | Headless CLI adapters (`ClaudeCodeDriver`, `CodexDriver`, `AntigravityDriver`, `CursorDriver`, `OpenAICompatDriver`), 3D Stall/Spin-Loop Watchdog, and quota-exhaustion failover policy. |
