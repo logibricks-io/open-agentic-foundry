@@ -166,6 +166,51 @@ export class DecisionHmacSigner {
     return this.hmacHex(`foundry-status:v1:${String(Math.trunc(timestampSec))}:${ticketId}`);
   }
 
+  public signDashboardOptionToken(input: {
+    ticketId: string;
+    selectedOptionId: string;
+    reviewedHeadSha: string;
+    timestampSec: number;
+  }): string {
+    const canonical = [
+      "foundry-dashboard-decide:v1",
+      String(Math.trunc(input.timestampSec)),
+      input.ticketId,
+      input.selectedOptionId,
+      input.reviewedHeadSha.toLowerCase(),
+    ].join(":");
+    return this.hmacHex(canonical);
+  }
+
+  public verifyDashboardOptionToken(input: {
+    ticketId: string;
+    selectedOptionId: string;
+    reviewedHeadSha: string;
+    timestampSec: number;
+    token: string | undefined;
+    clock: Clock;
+    maxSkewSec?: number;
+  }): void {
+    if (!input.token) {
+      throw new FailClosedError("SIGNATURE_INVALID", "Missing dashboard action HMAC token");
+    }
+    if (!Number.isInteger(input.timestampSec) || input.timestampSec <= 0) {
+      throw new FailClosedError("SIGNATURE_INVALID", "Invalid dashboard action timestamp");
+    }
+    const maxSkewSec = input.maxSkewSec ?? 900;
+    const nowSec = Math.floor(input.clock.nowMs() / 1000);
+    if (Math.abs(nowSec - input.timestampSec) > maxSkewSec) {
+      throw new FailClosedError(
+        "SIGNATURE_INVALID",
+        "Dashboard action token expired; refresh /dashboard and retry",
+      );
+    }
+    const expected = this.signDashboardOptionToken(input);
+    if (!timingSafeHexEqual(expected, stripSha256Prefix(input.token))) {
+      throw new FailClosedError("SIGNATURE_INVALID", "Invalid dashboard action HMAC-SHA256");
+    }
+  }
+
   public verifyReadStatusRequest(input: {
     ticketId: string;
     timestampSec: number;

@@ -635,5 +635,77 @@ describe("@foundry/decision-gateway — Parking, HTTPS/HTTP Webhooks, CLI, GitHu
     });
     expect(feishuOkRes.status).toBe(200);
     expect(store.getTask("task-feishu-1")?.state).toBe("IMPLEMENTING");
+
+    // 3. Dashboard interactive signed option token (`GET /api/v1/dashboard/state` + `POST /api/v1/dashboard/decide`)!
+    const shaDash = "feedface".repeat(5);
+    const { fencingToken: tokDash } = seedImplementingTask("task-dash-ui-1", shaDash);
+    await gateway.parkTask({
+      ticketId: "tkt-dash-ui-1",
+      taskId: "task-dash-ui-1",
+      fencingToken: tokDash,
+      reason: "HARM_REDLINE",
+      tldr: "Confirm interactive browser dashboard redline unlock.",
+      baseHeadSha: shaDash,
+      options: [
+        {
+          id: "unlock-redline",
+          label: "Unlock Touched Redline",
+          description: "Grant one-time redline permission.",
+          effect: "APPROVE_REDLINE",
+          resume_state: "ANVIL_GATING",
+          granted_redline_globs: [".github/workflows/**"],
+        },
+      ],
+    });
+
+    // Public `/api/v1/status` must NEVER expose `actionToken`.
+    const publicStatus = (await (await fetch(`${baseUrl}/api/v1/status`)).json()) as {
+      openTickets: Array<{ id: string; options: Array<{ actionToken?: string }> }>;
+    };
+    const pubTkt = publicStatus.openTickets.find((t) => t.id === "tkt-dash-ui-1")!;
+    expect(pubTkt.options[0]?.actionToken).toBeUndefined();
+
+    // Console `/api/v1/dashboard/state` provides time-bounded pre-signed per-option `actionToken`.
+    const dashState = (await (await fetch(`${baseUrl}/api/v1/dashboard/state`)).json()) as {
+      openTickets: Array<{
+        id: string;
+        baseHeadSha: string;
+        options: Array<{ id: string; actionToken?: string; timestampSec?: number }>;
+      }>;
+    };
+    const dashTkt = dashState.openTickets.find((t) => t.id === "tkt-dash-ui-1")!;
+    const optView = dashTkt.options[0]!;
+    expect(typeof optView.actionToken).toBe("string");
+
+    // Forged `action_token` must fail closed with HTTP 401!
+    const badDashDecide = await fetch(`${baseUrl}/api/v1/dashboard/decide`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ticket_id: dashTkt.id,
+        selected_option_id: optView.id,
+        reviewed_head_sha: dashTkt.baseHeadSha,
+        timestamp_sec: optView.timestampSec,
+        action_token: "f".repeat(64),
+      }),
+    });
+    expect(badDashDecide.status).toBe(401);
+
+    // Valid pre-signed `action_token` resolves the ticket and unlocks redline globs!
+    const okDashDecide = await fetch(`${baseUrl}/api/v1/dashboard/decide`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ticket_id: dashTkt.id,
+        selected_option_id: optView.id,
+        reviewed_head_sha: dashTkt.baseHeadSha,
+        timestamp_sec: optView.timestampSec,
+        action_token: optView.actionToken,
+        guidance_note: "Approved via interactive console",
+      }),
+    });
+    expect(okDashDecide.status).toBe(200);
+    expect(store.getTask("task-dash-ui-1")?.state).toBe("ANVIL_GATING");
+    expect(store.getGrantedRedlineGlobs("task-dash-ui-1")).toEqual([".github/workflows/**"]);
   });
 });

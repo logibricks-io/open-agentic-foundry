@@ -227,6 +227,51 @@ export class DecisionGatewayService {
     });
   }
 
+  public resolveFromDashboardUi(input: {
+    ticketId: string;
+    selectedOptionId: string;
+    reviewedHeadSha: string;
+    timestampSec: number;
+    actionToken: string | undefined;
+    actorId?: string;
+    guidanceNote?: string;
+    rawBody: Buffer;
+  }): {
+    resolution: DecisionResolution;
+    ticket: DecisionTicket;
+    task: Task;
+  } {
+    this.signer.verifyDashboardOptionToken({
+      ticketId: input.ticketId,
+      selectedOptionId: input.selectedOptionId,
+      reviewedHeadSha: input.reviewedHeadSha,
+      timestampSec: input.timestampSec,
+      token: input.actionToken,
+      clock: this.clock,
+    });
+
+    const storedTicket = this.stateStore.getDecisionTicket(input.ticketId);
+    if (!storedTicket) {
+      throw new FailClosedError(
+        "TICKET_NOT_OPEN",
+        `DecisionTicket "${input.ticketId}" does not exist`,
+      );
+    }
+    this.signer.verifyTicket(storedTicket);
+
+    return this.stateStore.resolveDecisionTicket({
+      resolutionId: `res-${crypto.randomUUID()}`,
+      ticketId: input.ticketId,
+      selectedOptionId: input.selectedOptionId,
+      actorId: input.actorId?.trim() || "dashboard-operator@example.com",
+      channel: "local-api",
+      deliveryId: `dashboard-ui:${input.ticketId}:${input.selectedOptionId}:${String(input.timestampSec)}`,
+      reviewedHeadSha: input.reviewedHeadSha,
+      guidanceNote: input.guidanceNote,
+      rawPayloadSha256: sha256Hex(input.rawBody),
+    });
+  }
+
   public async handleChannelWebhook(
     channelRaw: string,
     req: InboundWebhookRequest,

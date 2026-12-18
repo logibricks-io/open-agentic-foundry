@@ -50,6 +50,7 @@ export interface FoundryDaemonRuntimeOptions {
   heavySlots?: number;
   shadowMergeOnly?: boolean;
   pollIntervalMs?: number;
+  soakEvalIntervalMs?: number;
   diskWatermarkPct?: number;
   diskUsagePctProvider?: (targetPath: string) => number;
   previewArtifactsDir?: string;
@@ -71,15 +72,18 @@ export class FoundryDaemonRuntime {
   private readonly supervisor = new ProcessGroupSupervisor();
   private readonly shadowMergeOnly: boolean;
   private readonly pollIntervalMs: number;
+  private readonly soakEvalIntervalMs: number;
   private readonly previewArtifactsDir?: string;
   private pollTimer: NodeJS.Timeout | null = null;
   private tickInFlight: Promise<void> | null = null;
+  private lastSoakEvalAtMs = 0;
   private stopped = false;
 
   public constructor(options: FoundryDaemonRuntimeOptions) {
     this.clock = options.clock ?? new SystemClock();
     this.shadowMergeOnly = options.shadowMergeOnly ?? false;
     this.pollIntervalMs = options.pollIntervalMs ?? 2_000;
+    this.soakEvalIntervalMs = options.soakEvalIntervalMs ?? 60_000;
     this.previewArtifactsDir = options.previewArtifactsDir;
 
     const dataDir = path.resolve(options.dataDir);
@@ -196,7 +200,7 @@ export class FoundryDaemonRuntime {
     });
   }
 
-  public async runSingleTick(): Promise<{
+  public async runSingleTick(options?: { evaluateSoaks?: boolean }): Promise<{
     pipelineReport: PipelineExecutionReport;
     soakEvaluatedCount: number;
   }> {
@@ -204,17 +208,23 @@ export class FoundryDaemonRuntime {
       shadowMergeOnly: this.shadowMergeOnly,
     });
 
-    const soakingTasks = this.stateStore.listTasksByState("SOAKING");
+    const shouldEvaluateSoaks =
+      options?.evaluateSoaks ?? true;
+
     let soakEvaluatedCount = 0;
-    for (const soaking of soakingTasks) {
-      const proj = this.stateStore.getProject(soaking.project_id);
-      if (!proj) continue;
-      await this.orchestrator.releasePromoter.runScheduledSoakTick({
-        taskId: soaking.id,
-        manifest: proj.manifest,
-        releaseCwd: this.crucibleManager.mirrorPool.getMirrorPath(proj.id),
-      });
-      soakEvaluatedCount += 1;
+    if (shouldEvaluateSoaks) {
+      this.lastSoakEvalAtMs = this.clock.nowMs();
+      const soakingTasks = this.stateStore.listTasksByState("SOAKING");
+      for (const soaking of soakingTasks) {
+        const proj = this.stateStore.getProject(soaking.project_id);
+        if (!proj) continue;
+        await this.orchestrator.releasePromoter.runScheduledSoakTick({
+          taskId: soaking.id,
+          manifest: proj.manifest,
+          releaseCwd: this.crucibleManager.mirrorPool.getMirrorPath(proj.id),
+        });
+        soakEvaluatedCount += 1;
+      }
     }
 
     return { pipelineReport, soakEvaluatedCount };
@@ -259,8 +269,15 @@ export class FoundryDaemonRuntime {
 
     this.pollTimer = setInterval(() => {
       if (this.stopped || this.tickInFlight) return;
-      this.tickInFlight = this.runSingleTick()
-        .then(() => undefined)
+      const nowMs = this.clock.nowMs();
+      const dueForSoakEval = nowMs - this.lastSoakEvalAtMs >= this.soakEvalIntervalMs;
+      this.tickInFlight = this.runSingleTick({ evaluateSoaks: dueForSoakEval })
+        .then(async (res) => {
+          // Immediately promote newly merged 0h `edge -> rc` tasks without waiting 60s!
+          if (!dueForSoakEval && res.pipelineReport.status === "SOAKING") {
+            await this.runSingleTick({ evaluateSoaks: true });
+          }
+        })
         .catch(() => undefined)
         .finally(() => {
           this.tickInFlight = null;

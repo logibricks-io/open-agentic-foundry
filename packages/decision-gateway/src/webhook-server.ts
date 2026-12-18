@@ -202,12 +202,13 @@ export class DecisionWebhookServer {
     res.end(body);
   }
 
-  private computeStatusSnapshot(): ControlPlaneStatusSnapshot {
+  private computeStatusSnapshot(includeSignedActions = false): ControlPlaneStatusSnapshot {
     return buildControlPlaneStatusSnapshot({
       stateStore: this.gateway.stateStore,
       slots: this.slotTelemetryProvider?.(),
       startedAtMs: this.startedAtMs,
       nowMs: this.gateway.clock.nowMs(),
+      ...(includeSignedActions ? { actionSigner: this.gateway.signer } : {}),
     });
   }
 
@@ -250,13 +251,22 @@ export class DecisionWebhookServer {
         this.writeJson(
           res,
           200,
-          this.computeStatusSnapshot() as unknown as Record<string, unknown>,
+          this.computeStatusSnapshot(false) as unknown as Record<string, unknown>,
+        );
+        return;
+      }
+
+      if (method === "GET" && pathname === "/api/v1/dashboard/state") {
+        this.writeJson(
+          res,
+          200,
+          this.computeStatusSnapshot(true) as unknown as Record<string, unknown>,
         );
         return;
       }
 
       if (method === "GET" && (pathname === "/" || pathname === "/dashboard")) {
-        const html = renderDashboardHtml(this.computeStatusSnapshot());
+        const html = renderDashboardHtml(this.computeStatusSnapshot(true));
         this.writeText(res, 200, "text/html; charset=utf-8", html);
         return;
       }
@@ -264,6 +274,48 @@ export class DecisionWebhookServer {
       const headers = normalizeHeaders(req.headers);
       const rawBody =
         method === "POST" ? await readRawBodyBounded(req, this.maxBodyBytes) : Buffer.alloc(0);
+
+      // Route 0: POST /api/v1/dashboard/decide (Pre-signed Dashboard UI action button resolution)
+      if (method === "POST" && pathname === "/api/v1/dashboard/decide") {
+        let parsedBody: Record<string, unknown>;
+        try {
+          parsedBody = JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>;
+        } catch (err) {
+          throw new FailClosedError("PARSE_FAILURE", "Malformed JSON request body", { cause: err });
+        }
+
+        const ticketId = typeof parsedBody.ticket_id === "string" ? parsedBody.ticket_id : "";
+        const selectedOptionId =
+          typeof parsedBody.selected_option_id === "string" ? parsedBody.selected_option_id : "";
+        const reviewedHeadSha =
+          typeof parsedBody.reviewed_head_sha === "string" ? parsedBody.reviewed_head_sha : "";
+        const timestampSec =
+          typeof parsedBody.timestamp_sec === "number" ? parsedBody.timestamp_sec : 0;
+        const actionToken =
+          typeof parsedBody.action_token === "string" ? parsedBody.action_token : undefined;
+        const guidanceNote =
+          typeof parsedBody.guidance_note === "string" ? parsedBody.guidance_note : undefined;
+
+        if (!ticketId || !selectedOptionId || !reviewedHeadSha || !timestampSec) {
+          throw new FailClosedError(
+            "SCHEMA_INVALID",
+            "Dashboard decide requires ticket_id, selected_option_id, reviewed_head_sha, and timestamp_sec",
+          );
+        }
+
+        const resolved = this.gateway.resolveFromDashboardUi({
+          ticketId,
+          selectedOptionId,
+          reviewedHeadSha,
+          timestampSec,
+          actionToken,
+          guidanceNote,
+          rawBody,
+        });
+
+        this.writeJson(res, 200, { status: "resolved", ...resolved });
+        return;
+      }
 
       // Route 1: GET /api/v1/decisions/:ticketId (HMAC-authenticated lookup)
       const statusMatch = /^\/api\/v1\/decisions\/([^/]+)$/.exec(pathname);
