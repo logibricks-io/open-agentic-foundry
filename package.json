@@ -1,0 +1,32 @@
+{
+  "name": "open-agentic-foundry",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone, polyglot-agnostic autonomous software R&D control plane by LogiBricks.AI Labs.",
+  "license": "MIT",
+  "author": "LogiBricks.AI Labs <contact@logibricks.ai>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/logibricks-io/open-agentic-foundry.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "guard:oss": "node ./scripts/guard-oss.mjs",
+    "build": "tsc -b",
+    "typecheck": "tsc -b && tsc --noEmit -p tsconfig.tests.json",
+    "test": "vitest run",
+    "test:guards": "vitest run tests/guards",
+    "test:chaos": "vitest run tests/chaos",
+    "clean": "tsc -b --clean"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}
