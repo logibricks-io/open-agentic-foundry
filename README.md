@@ -1,0 +1,141 @@
+> **English** · [简体中文](README.zh-CN.md)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/svg/foundry-banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/svg/foundry-banner-light.svg" />
+    <img alt="Open Agentic Foundry — Autonomous Agents. Mechanical Laws. Tempered Software." src="./brand/svg/foundry-banner-dark.svg" width="100%" />
+  </picture>
+</p>
+
+# Open Agentic Foundry
+
+A standalone, polyglot-agnostic autonomous software R&D control plane for engineering teams—turning probabilistic coding agents into a deterministic, self-evolving delivery factory from requirement triage to staged release.
+
+---
+
+## Status
+
+**Pre-Alpha (Architecture & Bootstrap Complete — Not Yet Ready for Production Use).**  
+The complete engineering blueprint ([docs/architecture/00-master-blueprint.md](docs/architecture/00-master-blueprint.md)), progressive agent governance (`CLAUDE.md`, `AGENTS.md`, `LESSONS.md`, `docs/code-standards.md`), security model ([SECURITY.md](SECURITY.md)), cartridge contract ([examples/cartridge-manifest.example.yaml](examples/cartridge-manifest.example.yaml)), and brand system ([brand/BRAND_GUIDELINES.md](brand/BRAND_GUIDELINES.md)) are in place. Runtime packages (`packages/*`) begin implementation in **Milestone 1**.
+
+---
+
+## Why Open Agentic Foundry?
+
+Most multi-agent coding pipelines collapse after a few hundred commits because they rely on **conversational prompt promises** rather than **mechanical system invariants**, and because they couple workflow scripts inside a single repository.
+
+`open-agentic-foundry` enforces strict separation and deterministic verification:
+
+- **Control Plane vs. Cartridge Plane**: Target repositories (TypeScript, Go, Rust, Java, Python—single-repo or multi-repo ecosystems) take **zero runtime dependencies** on Foundry. Any repo plugs in via a declarative `.foundry/manifest.yaml` cartridge.
+- **7 Specialized Roles + Orthogonal Model Pairing**: Pairs distinct model families across implementation (e.g., `Claude Code`) and adversarial review (e.g., `Codex` / `Antigravity`) so no model family ever grades its own blind spots.
+- **4 Non-LLM Anvil Gates (`G1–G4`)**:
+  - `G1` **Scope & Redline Fence** — blocks unauthorized edits to workflows, migrations, permissions, or dirty-tree accidental deletions.
+  - `G2` **Zero-Leakage & Die Guard** — scans for secrets, binary blobs, personal paths, and runs `< 5s` architectural guard dies.
+  - `G3` **Mechanical Revert-to-Red** — physically reverts non-test production files in an isolated Crucible worktree and runs the new test to *prove* it fails (`Red`) before the fix and passes (`Green`) after, rejecting tautological tests at zero reviewer token cost.
+  - `G4` **Commit Audit Ledger** — enforces structured before/after reproduction, verification evidence, and explicit `Not run:` boundaries.
+- **Multi-Repo `RepoGraph` & Paired Task Capsules**: Native `SiblingLinkResolver` and cross-repo DAG scheduling for coupled upstream/downstream repositories inside isolated worktrees.
+- **Non-Blocking `DecisionGateway`**: Parks ambiguous or redline-touching tasks in SQLite WAL (`AWAITING_HUMAN`), frees compute slots immediately, and resumes via HMAC-verified inbound HTTPS webhooks (`CLI`, `GitHub`, `WeCom`, `Slack`).
+- **4-Stage Self-Evolving Rule Flywheel**: Nightly retrospectives harden escaped defects from **Spark** (`LESSONS.md`) → **Alloy** (`docs/code-standards.md` at `>= 3` occurrences) → **Die** (`tests/guards/*`) → **Twin-Die** (package-level guard hooks).
+
+---
+
+## Requirements
+
+- **Node.js** `>= 22.0.0`
+- **pnpm** `>= 10.0.0`
+- **Git** `>= 2.40` (with `git worktree` support)
+- **Host OS**: macOS (`launchd` 24/7 host supported) or Linux (`systemd`)
+- At least two headless coding agent CLIs installed on `PATH` for orthogonal pairing (e.g., `claude`, `codex`, `agy`, `cursor-agent`)
+
+---
+
+## Quick start
+
+> Note: Executable CLI commands land in Milestones 1–3. Once Milestone 1–3 packages are built:
+
+```bash
+git clone https://github.com/logibricks-io/open-agentic-foundry.git
+cd open-agentic-foundry
+
+cp .env.example .env.local
+pnpm install
+pnpm build
+
+# Verify host toolchain, agent CLIs, worktree root, and SQLite WAL store
+pnpm foundry doctor
+
+# Generate a `.foundry/manifest.yaml` cartridge in a target repository
+pnpm foundry init --target /path/to/target-repo
+
+# Start the local control-plane daemon & webhook ingress
+pnpm foundry daemon start
+```
+
+---
+
+## Configuration
+
+| Variable | Required | Description |
+|---|---|---|
+| `FOUNDRY_PORT` | no | Local daemon & inbound webhook HTTP port (default `4310`). |
+| `FOUNDRY_DATA_DIR` | no | Directory for SQLite WAL database and audit artifacts (default `./.foundry-state`). |
+| `FOUNDRY_WORKTREE_ROOT` | yes | Unified directory where isolated per-task git worktrees (`Crucibles`) are created and reaped. |
+| `FOUNDRY_LIGHT_SLOTS` | no | Max concurrent light tasks (triage, coding, single-file tests; default `4`). |
+| `FOUNDRY_HEAVY_VERIFY_SLOTS` | no | Max concurrent full builds, benchmark runs, or Playwright 2x recordings (default `1`). |
+| `GITHUB_TOKEN` | yes | Scoped token for reading issues/PRs and publishing verified branches/releases on target cartridges. |
+| `FOUNDRY_DRIVER_IMPLEMENTER` | yes | Primary coding agent CLI driver (`claude-code`, `codex`, `antigravity`, `cursor`). |
+| `FOUNDRY_DRIVER_REVIEWER` | yes | Orthogonal adversarial reviewer CLI driver (recommended from a distinct model family). |
+| `FOUNDRY_DRIVER_ARCHITECT_VQA` | no | Multimodal agent driver for UI Playwright 2x scene planning and nightly retro audits. |
+| `FOUNDRY_DECISION_CHANNELS` | no | Enabled human-in-the-loop channels (`local-api,github-comment,wecom-card,slack-webhook`). |
+| `FOUNDRY_DECISION_HMAC_SECRET` | yes | 32-byte hex secret signing outbound `DecisionTicket` tokens and inbound callbacks. |
+
+Secrets come from the environment. Never commit them. See [.env.example](.env.example) for the complete template.
+
+---
+
+## Project layout
+
+```text
+open-agentic-foundry/
+├── CLAUDE.md                           # Turn-0 forced agent context (@AGENTS.md + @LESSONS.md)
+├── AGENTS.md                           # Progressive routing table & public OSS zero-leakage redlines
+├── LESSONS.md                          # Spark ledger for self-evolving rule hardening
+├── SECURITY.md                         # Harm-First security boundary & disclosure policy
+├── brand/                              # "The Orthogonal Anvil" SVG marks, banners & brand guidelines
+├── docs/
+│   ├── architecture/
+│   │   └── 00-master-blueprint.md      # Full system architecture & M1-M5 implementation specification
+│   ├── code-standards.md               # Alloy ledger: verification & commit audit rules
+│   └── subsystems/                     # Owning design contracts per subsystem
+├── examples/
+│   └── cartridge-manifest.example.yaml # Reference `.foundry/manifest.yaml` for target repos
+├── packages/                           # Modular TypeScript workspace packages (M1-M3)
+└── tests/                              # Architectural guards, SIGKILL chaos suite & 8-trap proving ground
+```
+
+---
+
+## Development
+
+```bash
+pnpm guard:oss      # Zero-leakage, secret, binary, and architectural boundary dies (< 5s)
+pnpm typecheck      # Workspace-wide TypeScript project references check
+pnpm test           # Deterministic unit & contract tests
+pnpm test:chaos     # Tier-1 SIGKILL crash-recovery & lease-fencing chaos suite
+pnpm build          # Build all workspace packages
+```
+
+---
+
+## Contributing
+
+1. Read [AGENTS.md](AGENTS.md), [docs/code-standards.md](docs/code-standards.md), and [docs/architecture/00-master-blueprint.md](docs/architecture/00-master-blueprint.md) before opening a change.
+2. Every bug fix or behavioral guard must demonstrate **Red before the fix** and **Green after** (`Mechanical Revert-to-Red`) and update its owning `docs/subsystems/*.md` contract in the same commit.
+3. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) and are written in **English**.
+
+---
+
+## License
+
+[MIT License](LICENSE) — Copyright (c) 2026 LogiBricks.AI Labs.

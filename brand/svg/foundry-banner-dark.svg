@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" fill="none" role="img" aria-label="Open Agentic Foundry — Autonomous Agents. Mechanical Laws. Tempered Software.">
+  <defs>
+    <pattern id="grid-dark" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#181B20" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Crucible Obsidian Base -->
+  <rect width="1200" height="320" rx="20" fill="#0B0C0E"/>
+  <rect width="1200" height="320" rx="20" fill="url(#grid-dark)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="19" stroke="#262930" stroke-width="2"/>
+
+  <!-- Corner Drafting Registration Ticks -->
+  <path d="M24 36 V24 H36 M1164 24 H1176 V36 M24 284 V296 H36 M1164 296 H1176 V284" stroke="#525866" stroke-width="2"/>
+
+  <!-- Top Telemetry Eyebrow -->
+  <rect x="276" y="54" width="10" height="10" rx="2" fill="#FF5A1F"/>
+  <text x="296" y="64" fill="#9CA3AF" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="600" letter-spacing="2.2">LOGIBRICKS.AI LABS // OPEN-SOURCE CONTROL PLANE</text>
+
+  <!-- Left Symbol: The Orthogonal Anvil -->
+  <g transform="translate(64, 56) scale(0.8125)">
+    <rect x="12" y="12" width="232" height="232" rx="44" fill="#111317" stroke="#2E323B" stroke-width="4"/>
+    <polygon points="128,44 156,72 128,100 100,72" fill="#FF5A1F"/>
+    <polygon points="128,58 142,72 128,86 114,72" fill="#FFF7ED"/>
+    <path d="M52 114 H204 L184 142 H72 Z" fill="#F4F3EF"/>
+    <rect x="72" y="148" width="112" height="8" rx="4" fill="#14B8A6"/>
+    <path d="M84 162 H172 L192 204 H64 Z" fill="#F4F3EF"/>
+    <rect x="116" y="176" width="24" height="28" fill="#111317"/>
+  </g>
+
+  <!-- Primary Logotype -->
+  <text x="274" y="138" fill="#F4F3EF" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="54" font-weight="800" letter-spacing="-1.2">Open Agentic Foundry</text>
+
+  <!-- Industrial Tagline -->
+  <text x="276" y="182" fill="#D1D5DB" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="500" letter-spacing="-0.2">Autonomous Agents. Mechanical Laws. Tempered Software.</text>
+
+  <!-- Mechanical Gate Status Pills -->
+  <g transform="translate(276, 218)" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600">
+    <rect x="0" y="0" width="218" height="32" rx="6" fill="#14171C" stroke="#2E323B"/>
+    <circle cx="16" cy="16" r="4" fill="#FF5A1F"/>
+    <text x="28" y="20" fill="#E5E7EB">7-AGENT ORCHESTRATION</text>
+
+    <rect x="232" y="0" width="236" height="32" rx="6" fill="#14171C" stroke="#2E323B"/>
+    <circle cx="248" cy="16" r="4" fill="#14B8A6"/>
+    <text x="260" y="20" fill="#E5E7EB">REVERT-TO-RED VERIFIED</text>
+
+    <rect x="482" y="0" width="246" height="32" rx="6" fill="#14171C" stroke="#2E323B"/>
+    <circle cx="498" cy="16" r="4" fill="#F4F3EF"/>
+    <text x="510" y="20" fill="#E5E7EB">4-STAGE RULE HARDENING</text>
+  </g>
+</svg>

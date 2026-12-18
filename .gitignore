@@ -1,0 +1,49 @@
+# macOS & Editors
+.DS_Store
+.AppleDouble
+._*
+.Spotlight-V100
+.Trashes
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+
+# Secrets & Local Overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+secrets/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Node / TypeScript / pnpm
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+pnpm-debug.log*
+package-lock.json
+yarn.lock
+
+# Foundry Runtime State, Scratch & Local Databases
+.foundry-state/
+.scratch/
+logs/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+ui-preview-out/
+playwright-report/
+test-results/

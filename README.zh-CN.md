@@ -1,0 +1,141 @@
+> [English](README.md) · **简体中文**
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/svg/foundry-banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/svg/foundry-banner-light.svg" />
+    <img alt="Open Agentic Foundry — 自治智能体 · 机械硬铁律 · 淬火铸软件" src="./brand/svg/foundry-banner-dark.svg" width="100%" />
+  </picture>
+</p>
+
+# Open Agentic Foundry（开源智铸工坊）
+
+面向研发团队的独立、多语言无关的自治软件工程控制面（Control Plane）——用确定性的机械门禁与异构智能体编排，将概率性的编码智能体锻造为从需求分诊、隔离编码、对抗审查到分级浸泡发布的自进化软件研发工厂。
+
+---
+
+## 状态
+
+**Pre-Alpha（架构蓝图与立项治理已完成 —— 尚未可投入生产运行）。**  
+当前已完成全套工程总蓝图（[docs/architecture/00-master-blueprint.md](docs/architecture/00-master-blueprint.md)）、渐进式智能体治理宪章（`CLAUDE.md`、`AGENTS.md`、`LESSONS.md`、`docs/code-standards.md`）、`Harm-First` 安全模型（[SECURITY.md](SECURITY.md)）、目标仓卡带契约模板（[examples/cartridge-manifest.example.yaml](examples/cartridge-manifest.example.yaml)）以及国际化品牌视觉规范（[brand/BRAND_GUIDELINES.zh-CN.md](brand/BRAND_GUIDELINES.zh-CN.md)）。核心运行时子包（`packages/*`）自 **Milestone 1** 启动编码实现。
+
+---
+
+## 核心架构特性
+
+大多数多智能体编码流水线在演进数百次提交后会迅速腐化，根源在于依赖**软性的提示词口头约定**而非**非模型的机械不变量**，且把工作流脚本与单一业务仓库强耦合。
+
+`open-agentic-foundry` 通过控制面解耦与硬核工程铁律解决这一问题：
+
+- **控制面与目标卡带彻底分离（Control Plane vs. Cartridge Plane）**：任何目标代码仓库（TypeScript、Go、Rust、Java、Python，单仓或多仓联动生态）对 Foundry **零运行时依赖**，仅需通过声明式 `.foundry/manifest.yaml` 卡带即可无侵入接入。
+- **7 大专职角色与异构正交配对（Orthogonal Model Pairing）**：在“编码实现”（如 `Claude Code`）与“对抗式独立审查”（如 `Codex` / `Antigravity`）之间强制使用不同模型家族交叉背靠背核验，彻底消除同源模型盲区与“自己写代码自己放行”。
+- **4 道非大模型机械铁砧门禁（Anvil Gates `G1–G4`）**：
+  - `G1` **作用域与红线围栏** —— 物理拦截未授权的工作流、数据库迁移、权限配置篡改，以及因脏工作树导致的跨模块误删。
+  - `G2` **零泄露与架构模具守卫** —— 扫描密钥、二进制大文件魔数、个人机器路径，并在 `< 5s` 内跑完目标仓架构契约守卫（Guard Dies）。
+  - `G3` **机械回退验红（Mechanical Revert-to-Red）** —— 引擎在隔离沙箱中自动将非测试业务代码临时回退至修改前，实测新增测试**必须真实失败（Red）**，恢复业务代码后**必须全绿（Green）**；永远通过的“假测试”在零审查 Token 消耗下直接打回。
+  - `G4` **提交审计台账校验** —— 强制要求结构化记录修改前复现证据、实际执行验证项以及显式的 `Not run:` 未覆盖边界。
+- **多仓拓扑（`RepoGraph`）与配对任务舱（Paired Task Capsules）**：内置 `SiblingLinkResolver` 与跨仓有向无环图调度，原生解决隔离工作树下的跨仓相对路径依赖联调与下游发布后的锁文件回写。
+- **非阻塞式人工决策网关（`DecisionGateway`）**：遇到红线越界或需求歧义时，任务原子落盘为 `AWAITING_HUMAN` 并**立即释放全部算力槽位**；收到经 HMAC 签名校验的入站 HTTPS Webhook（支持 `CLI`、`GitHub`、企业微信互动卡片 `WeCom`、`Slack`）后秒级断点续跑。
+- **四阶规则自进化飞轮**：每日夜间复盘审计自动将逃逸缺陷从 **Spark 星火**（`LESSONS.md`）→ **Alloy 合金规范**（跨 3 天复现自动提 PR 升格至 `docs/code-standards.md`）→ **Die 钢模守卫**（`tests/guards/*`）→ **Twin-Die 双生模具**逐级硬化。
+
+---
+
+## 环境要求
+
+- **Node.js** `>= 22.0.0`
+- **pnpm** `>= 10.0.0`
+- **Git** `>= 2.40`（支持 `git worktree`）
+- **宿主机操作系统**：macOS（原生支持 Mac mini `launchd` 7×24h 托管）或 Linux（`systemd`）
+- `PATH` 中已安装至少两种无头 Coding Agent CLI 以构成异构正交配对（如 `claude`、`codex`、`agy`、`cursor-agent`）
+
+---
+
+## 快速开始
+
+> 注：可执行 CLI 子包将在 Milestone 1–3 完成构建。构建就绪后的标准启动路径如下：
+
+```bash
+git clone https://github.com/logibricks-io/open-agentic-foundry.git
+cd open-agentic-foundry
+
+cp .env.example .env.local
+pnpm install
+pnpm build
+
+# 自检宿主机工具链、Agent CLI 可用性、统一工作树目录与 SQLite WAL 状态库
+pnpm foundry doctor
+
+# 为任意目标业务仓库生成零侵入 `.foundry/manifest.yaml` 接入卡带
+pnpm foundry init --target /path/to/target-repo
+
+# 启动本地控制面守护进程与入站 Webhook 决策网关
+pnpm foundry daemon start
+```
+
+---
+
+## 配置
+
+| 变量 | 必填 | 说明 |
+|---|---|---|
+| `FOUNDRY_PORT` | 否 | 本地控制面守护进程与入站 Webhook HTTP 监听端口（默认 `4310`）。 |
+| `FOUNDRY_DATA_DIR` | 否 | SQLite WAL 状态数据库与审计产物目录（默认 `./.foundry-state`）。 |
+| `FOUNDRY_WORKTREE_ROOT` | 是 | 统一隔离工作树根目录，所有并发任务的 `git worktree` 均在此创建与回收。 |
+| `FOUNDRY_LIGHT_SLOTS` | 否 | 轻量槽位并发上限（需求分诊、编码、单文件测试；默认 `4`）。 |
+| `FOUNDRY_HEAVY_VERIFY_SLOTS` | 否 | 重型槽位并发上限（全仓类型检查、全量测试/基准、Playwright 2x 录屏；默认 `1`）。 |
+| `GITHUB_TOKEN` | 是 | 用于读取目标卡带仓库 Issue/PR 以及推送已验证分支/发版的最小权限令牌。 |
+| `FOUNDRY_DRIVER_IMPLEMENTER` | 是 | 主力编码实现 Agent CLI 驱动（`claude-code`、`codex`、`antigravity`、`cursor`）。 |
+| `FOUNDRY_DRIVER_REVIEWER` | 是 | 正交对抗审查 Agent CLI 驱动（强烈建议与实现者分属不同底层模型家族）。 |
+| `FOUNDRY_DRIVER_ARCHITECT_VQA` | 否 | 负责 UI 视觉场景规划验收与夜间大上下文复盘审计的多模态驱动。 |
+| `FOUNDRY_DECISION_CHANNELS` | 否 | 启用的人工确认通知与回调通道（`local-api,github-comment,wecom-card,slack-webhook`）。 |
+| `FOUNDRY_DECISION_HMAC_SECRET` | 是 | 用于签发 `DecisionTicket` 与校验入站回调的 32 字节随机十六进制密钥。 |
+
+密钥一律从环境变量读取，禁止提交到仓库。完整配置项说明见 [.env.example](.env.example)。
+
+---
+
+## 目录结构
+
+```text
+open-agentic-foundry/
+├── CLAUDE.md                           # Turn-0 强制注入入口 (@AGENTS.md + @LESSONS.md)
+├── AGENTS.md                           # 渐进式架构路由表与公开开源零泄露红线
+├── LESSONS.md                          # Spark 星火复盘账本（满 3 次自动触发规则硬化）
+├── SECURITY.md                         # Harm-First 安全隔离边界与漏洞披露策略
+├── brand/                              # "The Orthogonal Anvil" 矢量 SVG 徽标、横幅与品牌规范
+├── docs/
+│   ├── architecture/
+│   │   └── 00-master-blueprint.md      # 完整系统架构与 M1-M5 工程落地蓝图
+│   ├── code-standards.md               # Alloy 合金代码与机械验证标准
+│   └── subsystems/                     # 各子系统权威契约文档目录
+├── examples/
+│   └── cartridge-manifest.example.yaml # 目标仓库 `.foundry/manifest.yaml` 接入模板
+├── packages/                           # 模块化 TypeScript 工作区子包 (M1-M3)
+└── tests/                              # 架构守卫、SIGKILL 崩溃混沌测试与 8 陷阱试炼场
+```
+
+---
+
+## 开发
+
+```bash
+pnpm guard:oss      # 开源零泄露、密钥、二进制文件与架构边界极速守卫 (< 5s)
+pnpm typecheck      # 全工作区 TypeScript 类型与工程引用检查
+pnpm test           # 确定性单元测试与契约测试
+pnpm test:chaos     # Tier-1 进程强杀崩溃恢复与租约护栏混沌测试套件
+pnpm build          # 构建全部工作区子包
+```
+
+---
+
+## 贡献
+
+1. 提交改动前请先阅读 [AGENTS.md](AGENTS.md)、[docs/code-standards.md](docs/code-standards.md) 与 [docs/architecture/00-master-blueprint.md](docs/architecture/00-master-blueprint.md)。
+2. 所有缺陷修复或行为护栏必须通过 **修改前验红、修改后验绿（`Mechanical Revert-to-Red`）**，并在同一次提交中同步更新所属 `docs/subsystems/*.md` 契约文档。
+3. 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)，并且**一律使用英文**书写。
+
+---
+
+## 许可证
+
+[MIT License](LICENSE) — Copyright (c) 2026 LogiBricks.AI Labs.

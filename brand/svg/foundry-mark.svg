@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none" role="img" aria-label="Open Agentic Foundry Mark — The Orthogonal Anvil">
+  <!-- Outer Precision Crucible Frame -->
+  <rect x="12" y="12" width="232" height="232" rx="44" fill="#0B0C0E" stroke="#262930" stroke-width="4"/>
+  <!-- Subtle Blueprint Crosshairs -->
+  <line x1="128" y1="24" x2="128" y2="40" stroke="#2E323B" stroke-width="2"/>
+  <line x1="128" y1="216" x2="128" y2="232" stroke="#2E323B" stroke-width="2"/>
+  <line x1="24" y1="136" x2="40" y2="136" stroke="#2E323B" stroke-width="2"/>
+  <line x1="216" y1="136" x2="232" y2="136" stroke="#2E323B" stroke-width="2"/>
+
+  <!-- Top: Molten Agentic Spark (45-deg Precision Diamond) -->
+  <polygon points="128,44 156,72 128,100 100,72" fill="#FF5A1F"/>
+  <!-- Inner White-Hot Core -->
+  <polygon points="128,58 142,72 128,86 114,72" fill="#FFF7ED"/>
+
+  <!-- Middle: Upper Anvil Horn & Deterministic Die Table -->
+  <path d="M52 114 H204 L184 142 H72 Z" fill="#F4F3EF"/>
+
+  <!-- Tempering Verification Seam (Revert-to-Red / Green Gate) -->
+  <rect x="72" y="148" width="112" height="8" rx="4" fill="#14B8A6"/>
+
+  <!-- Bottom: Forged Ingot Pedestal -->
+  <path d="M84 162 H172 L192 204 H64 Z" fill="#F4F3EF"/>
+  <!-- Precision Keyway Cutout -->
+  <rect x="116" y="176" width="24" height="28" fill="#0B0C0E"/>
+</svg>

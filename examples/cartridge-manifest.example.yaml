@@ -1,0 +1,164 @@
+# ==============================================================================
+# Open Agentic Foundry — Target Repository Cartridge Manifest Reference
+# Drop this file into any target repository at `.foundry/manifest.yaml`.
+# Target repositories take ZERO runtime package dependencies on Foundry.
+# ==============================================================================
+
+apiVersion: foundry.logibricks.io/v1alpha1
+kind: CartridgeManifest
+
+project:
+  id: acme-core-platform
+  repo: acme-org/core-platform
+  default_branch: main
+  language: typescript
+  package_manager: pnpm
+
+  # Progressive context entrypoints loaded at Turn 0 & routed on demand:
+  context:
+    turn0_files:
+      - CLAUDE.md
+      - AGENTS.md
+      - LESSONS.md
+    standards_file: docs/code-standards.md
+    subsystem_docs_dir: docs/subsystems
+
+  # Optional multi-repo topology (`RepoGraph` & `SiblingLinkResolver`):
+  # When a downstream repository references an upstream workspace via relative
+  # sibling paths (e.g., `link:../core-platform/packages/contracts`), Foundry
+  # mounts a task-scoped symlink inside `$FOUNDRY_WORKTREE_ROOT` automatically.
+  sibling_links: []
+  # Example for a downstream extension-packs repository (`acme-org/ext-packs`):
+  # sibling_links:
+  #   - alias: ../core-platform
+  #     upstream_project_id: acme-core-platform
+  #     mode: paired-capsule-or-main-mirror
+
+  downstream_dependents:
+    - project_id: acme-ext-packs
+      repo: acme-org/ext-packs
+      trigger_on_globs:
+        - "packages/contracts/**"
+        - "packages/plugin-sdk/**"
+      post_release_sync:
+        enabled: true
+        lockfile_globs:
+          - "catalog/ext-packs-lock.json"
+
+sandbox:
+  # Ephemeral per-worktree HOME & credential isolation (`CrucibleSandbox`)
+  isolate_home: true
+  strip_host_git_credentials: true
+  ephemeral_ports: true
+  install_cmd: "pnpm install --frozen-lockfile"
+  # Optional ephemeral test backing services (e.g., Docker/OrbStack compose profile):
+  services:
+    enabled: false
+    up_cmd: "docker compose -f docker-compose.test.yml up -d --wait"
+    down_cmd: "docker compose -f docker-compose.test.yml down -v --remove-orphans"
+
+boundaries:
+  # Partitioning globs for Anvil Gate G3 (`Mechanical Revert-to-Red`):
+  test_globs:
+    - "**/*.test.ts"
+    - "**/*.spec.ts"
+    - "tests/**"
+
+  # Globs that trigger Role 5 (`Visual QA Planner` Playwright 2x MP4 verification):
+  ui_globs:
+    - "apps/web/src/**/*.tsx"
+    - "apps/web/src/**/*.css"
+    - "packages/ui/src/**"
+
+  # Globs that halt autonomous execution at Anvil Gate G1 (`Harm-First Fence`)
+  # unless unlocked by a cryptographically verified `DecisionResolution`:
+  harm_redline_globs:
+    - ".github/workflows/**"
+    - ".foundry/manifest.yaml"
+    - "infra/terraform/**"
+    - "db/migrations/**"
+    - "packages/auth/src/permissions/**"
+    - "**/package.json"
+    - "pnpm-lock.yaml"
+
+  # Owning subsystem contract map: changes to `source_globs` require an atomic
+  # check/update of the mapped `doc_path` in the same commit:
+  subsystem_ownership:
+    - name: auth-session
+      source_globs: ["packages/auth/**"]
+      doc_path: "docs/subsystems/auth-session.md"
+    - name: billing-ledger
+      source_globs: ["packages/billing/**"]
+      doc_path: "docs/subsystems/billing-ledger.md"
+
+verification:
+  # Fast architectural & zero-leakage Die guards (< 5s, runs inside Light Slot at Gate G2):
+  guards_cmd: "pnpm guard:all"
+
+  # Targeted single-file test runner template used by Gate G3 (`Revert-to-Red`):
+  # `{{test_files}}` is expanded safely as argv arguments (never via shell string concat).
+  targeted_test_cmd: "pnpm vitest run {{test_files}}"
+
+  # Heavy-slot full verification commands run by Role 4 (`Adversarial Reviewer`) post-rebase:
+  typecheck_cmd: "pnpm typecheck"
+  unit_test_cmd: "pnpm test:ci"
+  benchmark_cmd: "pnpm bench:ci"
+
+  # Isolated Visual QA sandbox configuration (Role 5):
+  ui_preview:
+    enabled: true
+    seed_cmd: "pnpm --filter @acme/web seed:preview"
+    start_cmd: "pnpm --filter @acme/web preview --port {{port}} --host 127.0.0.1"
+    healthcheck_path: "/healthz"
+    viewport:
+      width: 1440
+      height: 900
+      device_scale_factor: 2
+    max_video_duration_sec: 25
+
+agents:
+  # Optional per-cartridge role overrides (defaults inherit host `.env` pairing):
+  implementer:
+    primary: claude-code
+    fallback: cursor
+    max_turns: 40
+  reviewer:
+    primary: codex
+    fallback: antigravity
+    require_orthogonal_family: true
+  visual_qa:
+    primary: antigravity
+    fallback: codex
+  fast_triage:
+    primary: kimi
+    fallback: grok
+
+decision_gateway:
+  # Semantic escalation triggers in addition to `harm_redline_globs`:
+  park_on_ambiguity: true
+  max_review_rejections_before_park: 3
+  ticket_ttl_hours: 72
+  notify_channels:
+    - github-comment
+    - wecom-card
+
+release:
+  strategy: staged-soak
+  require_head_sha_match: true
+  channels:
+    - name: edge
+      auto_publish_on_merge: true
+      publish_cmd: "pnpm release:edge"
+      soak_hours: 0
+    - name: rc
+      auto_promote_from: edge
+      publish_cmd: "pnpm release:rc"
+      soak_hours: 24
+      abort_on_regression_labels:
+        - "regression:rc"
+        - "severity:p0"
+    - name: stable
+      auto_promote_from: rc
+      require_human_ticket: false
+      publish_cmd: "pnpm release:stable"
+      soak_hours: 48
