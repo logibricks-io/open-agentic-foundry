@@ -114,16 +114,27 @@ open-agentic-foundry/
 
 ---
 
-## 开发
+## 开发与本地 Docker 一键试跑调试
 
 ```bash
 pnpm guard:oss           # 开源零泄露、密钥、二进制文件与架构边界极速守卫 (< 5s)
 pnpm typecheck           # 全工作区 TypeScript 类型与工程引用检查
-pnpm test                # 全套守卫、单测、Tier-1 混沌与 Tier-2 八大对抗陷阱测试
-pnpm test:chaos          # Tier-1 进程强杀崩溃恢复与租约护栏混沌测试套件
-pnpm test:proving-ground # Tier-2 八大对抗陷阱合成卡带端到端演练套件
+pnpm test                # 全套守卫、单测、Tier-1/4 混沌与 Tier-2/3 对抗试炼场测试
+pnpm test:chaos          # Tier-1 进程强杀崩溃恢复、租约护栏与 72 小时无人值守烤机套件
+pnpm test:proving-ground # Tier-2 八大对抗陷阱与 Tier-3 跨仓 PairedCapsule 演练套件
 pnpm build               # 构建全部 9 个工作区子包
 ```
+
+使用本地 Docker 一键启动控制面并体验零外部密钥的完整闭环（含 `http://127.0.0.1:4310/dashboard` 实时控制台与 `AWAITING_HUMAN` 红线审批调试）：
+
+```bash
+docker compose up -d --build
+docker compose exec foundry foundry doctor
+docker compose exec foundry node /app/deploy/docker/seed-demo-cartridge.mjs
+docker compose exec foundry foundry status
+```
+
+完整交互式审批放行与跨容器重启调试指南见 [deploy/docker/README.md](deploy/docker/README.md)。
 
 ---
 

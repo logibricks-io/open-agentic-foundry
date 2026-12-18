@@ -2,11 +2,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ScriptedFakeAgentDriver } from "@foundry/agent-drivers";
 import { FrozenClock, loadCartridgeManifestFile } from "@foundry/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   detectRepositoryStack,
   FoundryDaemonRuntime,
+  normalizeLoopbackConnectHost,
   runFoundryCli,
 } from "../src/index.js";
 
@@ -290,5 +292,213 @@ describe("@foundry/cli — All 7 Subcommands (`init`, `doctor`, `enqueue`, `stat
     expect(
       fs.readFileSync(path.join(targetRepo, "docs/code-standards.md"), "utf8"),
     ).toContain("Always close daemon timers before SQLite handles.");
+  });
+
+  it("normalizes wildcard FOUNDRY_HOST=0.0.0.0 for `foundry decide` and auto-resumes webhook-approved redline tasks across daemon restarts", async () => {
+    expect(normalizeLoopbackConnectHost("0.0.0.0")).toBe("127.0.0.1");
+    expect(normalizeLoopbackConnectHost("::")).toBe("127.0.0.1");
+    expect(normalizeLoopbackConnectHost("127.0.0.1")).toBe("127.0.0.1");
+
+    const repoDir = path.join(tempRoot, "container-restart-repo");
+    fs.mkdirSync(path.join(repoDir, "src"), { recursive: true });
+    fs.mkdirSync(path.join(repoDir, "scripts"), { recursive: true });
+    execFileSync("git", ["init", "-b", "main"], { cwd: repoDir, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "LogiBricks.AI Labs"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+    execFileSync("git", ["config", "user.email", "contact@logibricks.ai"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+
+    fs.writeFileSync(
+      path.join(repoDir, "src/banner.mjs"),
+      'export function banner() { return "DRAFT"; }\n',
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repoDir, "scripts/guard.mjs"),
+      'process.stdout.write("ok\\n");\n',
+      "utf8",
+    );
+    await invokeCli([
+      "init",
+      "--target",
+      repoDir,
+      "--project-id",
+      "acme-container-demo",
+      "--repo",
+      "acme-org/acme-container-demo",
+    ]);
+
+    const baseManifest = loadCartridgeManifestFile(path.join(repoDir, ".foundry/manifest.yaml"));
+    const customManifest = {
+      ...baseManifest,
+      sandbox: {
+        ...baseManifest.sandbox,
+        install_cmd: `${process.execPath} scripts/guard.mjs`,
+      },
+      boundaries: {
+        ...baseManifest.boundaries,
+        test_globs: ["**/*.test.mjs", "tests/**"],
+        harm_redline_globs: [".github/workflows/**"],
+      },
+      verification: {
+        ...baseManifest.verification,
+        guards_cmd: `${process.execPath} scripts/guard.mjs`,
+        targeted_test_cmd: `${process.execPath} --test {{test_files}}`,
+        typecheck_cmd: `${process.execPath} scripts/guard.mjs`,
+        unit_test_cmd: `${process.execPath} --test`,
+      },
+    };
+    fs.writeFileSync(
+      path.join(repoDir, ".foundry/manifest.yaml"),
+      `${JSON.stringify(customManifest, null, 2)}\n`,
+      "utf8",
+    );
+    execFileSync("git", ["add", "-A"], { cwd: repoDir, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "chore: seed container restart cartridge"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+
+    const makeDrivers = () => [
+      new ScriptedFakeAgentDriver({
+        driverId: "claude-code",
+        modelFamily: "anthropic",
+        handler: (req) => {
+          const wt = req.worktreePath;
+          fs.mkdirSync(path.join(wt, "tests"), { recursive: true });
+          fs.mkdirSync(path.join(wt, ".github/workflows"), { recursive: true });
+          fs.writeFileSync(
+            path.join(wt, "src/banner.mjs"),
+            'export function banner() { return "VERIFIED"; }\n',
+            "utf8",
+          );
+          fs.writeFileSync(
+            path.join(wt, "tests/banner.test.mjs"),
+            [
+              'import test from "node:test";',
+              'import assert from "node:assert/strict";',
+              'import { banner } from "../src/banner.mjs";',
+              'test("banner", () => { assert.equal(banner(), "VERIFIED"); });',
+              "",
+            ].join("\n"),
+            "utf8",
+          );
+          fs.writeFileSync(
+            path.join(wt, ".github/workflows/ci.yml"),
+            "name: ci\n",
+            "utf8",
+          );
+          execFileSync("git", ["add", "-A"], { cwd: wt, stdio: "ignore" });
+          const status = execFileSync("git", ["status", "--porcelain"], {
+            cwd: wt,
+            encoding: "utf8",
+          }).trim();
+          if (status.length > 0) {
+            const msg = [
+              "fix(banner): verify redline workflow resume across daemon restart",
+              "",
+              "Ensure daemon reattaches Crucible worktree and claims resumed ANVIL_GATING task.",
+              "",
+              "Before-fix reproduction (base HEAD):",
+              "- banner.test.mjs: FAIL — returned DRAFT",
+              "",
+              "Verified (isolated testenv):",
+              "- guard: ok",
+              "- Revert-to-Red check: reverted src/banner.mjs to merge-base and observed runtime AssertionError",
+              "",
+              "Not run: external cloud deploy.",
+            ].join("\n");
+            execFileSync("git", ["commit", "-m", msg], { cwd: wt, stdio: "ignore" });
+          }
+          return { ok: true, outputText: "done" };
+        },
+      }),
+      new ScriptedFakeAgentDriver({
+        driverId: "codex",
+        modelFamily: "openai",
+        handler: () => ({
+          ok: true,
+          outputText: JSON.stringify({ approved: true, summary: "Approved after restart." }),
+        }),
+      }),
+    ];
+
+    await invokeCli([
+      "enqueue",
+      "--register-manifest",
+      path.join(repoDir, ".foundry/manifest.yaml"),
+      "--source-repo",
+      repoDir,
+      "--id",
+      "task-restart-redline",
+      "--title",
+      "Update CI workflow and banner",
+      "--priority",
+      "0",
+      "--allow-temp-worktree-root",
+    ]);
+
+    // Daemon Instance #1: runs single tick -> Gate G1 parks task in AWAITING_HUMAN, then stops (container restart).
+    const runtime1 = new FoundryDaemonRuntime({
+      dataDir: path.join(tempRoot, "foundry-data"),
+      worktreeRoot: path.join(tempRoot, "worktrees.repo"),
+      allowTempRootForTesting: true,
+      hmacSecret: CLI_HMAC_SECRET,
+      host: "127.0.0.1",
+      port: 0,
+      pollIntervalMs: 60_000,
+      clock,
+      customDrivers: makeDrivers(),
+    });
+    const tick1 = await runtime1.runSingleTick();
+    expect(tick1.pipelineReport.status).toBe("PARKED_AWAITING_HUMAN");
+    const ticketId = tick1.pipelineReport.ticketId!;
+    const ticket = runtime1.stateStore.getDecisionTicket(ticketId)!;
+    await runtime1.stop();
+
+    // Daemon Instance #2: fresh process with empty in-memory `activeCrucibles`, listening on ephemeral port!
+    const runtime2 = new FoundryDaemonRuntime({
+      dataDir: path.join(tempRoot, "foundry-data"),
+      worktreeRoot: path.join(tempRoot, "worktrees.repo"),
+      allowTempRootForTesting: true,
+      hmacSecret: CLI_HMAC_SECRET,
+      host: "127.0.0.1",
+      port: 0,
+      pollIntervalMs: 60_000,
+      clock,
+      customDrivers: makeDrivers(),
+    });
+    const started2 = await runtime2.start();
+    try {
+      const parsedPort = new URL(started2.webhookBaseUrl).port;
+      // Resolve WITHOUT `--server-url` while `FOUNDRY_HOST=0.0.0.0` (container wildcard listen host)!
+      const decideOut = await invokeCli(
+        [
+          "decide",
+          ticketId,
+          "--option",
+          "unlock-redline",
+          "--sha",
+          ticket.base_head_sha,
+          "--json",
+        ],
+        {
+          FOUNDRY_HOST: "0.0.0.0",
+          FOUNDRY_PORT: parsedPort,
+        },
+      );
+      expect(decideOut.code).toBe(0);
+
+      // Run a normal daemon poll tick (`runSingleTick()` with NO hardcoded taskId!) -> must claim resumed ANVIL_GATING task & reattach worktree!
+      const tick2 = await runtime2.runSingleTick();
+      expect(tick2.pipelineReport.status).toBe("SOAKING");
+      expect(runtime2.stateStore.getTask("task-restart-redline")?.state).toBe("SOAKING");
+    } finally {
+      await runtime2.stop();
+    }
   });
 });

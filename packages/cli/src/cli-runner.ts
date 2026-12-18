@@ -79,6 +79,20 @@ function renderUsage(): string {
   ].join("\n");
 }
 
+export function normalizeLoopbackConnectHost(listenHost: string): string {
+  const trimmed = listenHost.trim();
+  if (trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]") {
+    return "127.0.0.1";
+  }
+  return trimmed;
+}
+
+function parseOptionalPositiveInt(raw: string | undefined): number | undefined {
+  if (!raw || raw.trim().length === 0) return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
+}
+
 function resolveHmacSecret(
   flagVal: string | undefined,
   env: NodeJS.ProcessEnv,
@@ -487,7 +501,7 @@ export async function runFoundryCli(
       }
 
       const port = env.FOUNDRY_PORT ?? "4310";
-      const host = env.FOUNDRY_HOST ?? "127.0.0.1";
+      const host = normalizeLoopbackConnectHost(env.FOUNDRY_HOST ?? "127.0.0.1");
       const serverUrl =
         getStringFlag(parsed.flags, "server-url") ?? `http://${host}:${port}`;
 
@@ -581,14 +595,36 @@ export async function runFoundryCli(
       const port = Number(getStringFlag(parsed.flags, "port") ?? env.FOUNDRY_PORT ?? "4310");
       const shadowMerge = getBooleanFlag(parsed.flags, "shadow-merge");
 
+      const wecomConfig =
+        env.WECOM_CORP_ID && env.WECOM_CALLBACK_TOKEN && env.WECOM_CALLBACK_AES_KEY
+          ? {
+              corpId: env.WECOM_CORP_ID,
+              callbackToken: env.WECOM_CALLBACK_TOKEN,
+              encodingAesKey: env.WECOM_CALLBACK_AES_KEY,
+            }
+          : undefined;
+      const feishuConfig = env.FEISHU_ENCRYPT_KEY
+        ? {
+            encryptKey: env.FEISHU_ENCRYPT_KEY,
+            verificationToken: env.FEISHU_VERIFICATION_TOKEN || undefined,
+          }
+        : undefined;
+
       const runtime = new FoundryDaemonRuntime({
         dataDir,
         worktreeRoot,
         allowTempRootForTesting: allowTempWorktreeRoot,
         hmacSecret,
         githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET || undefined,
+        wecomConfig,
+        slackSigningSecret: env.SLACK_SIGNING_SECRET || undefined,
+        feishuConfig,
         host,
         port,
+        lightSlots: parseOptionalPositiveInt(env.FOUNDRY_LIGHT_SLOTS),
+        heavySlots: parseOptionalPositiveInt(env.FOUNDRY_HEAVY_VERIFY_SLOTS),
+        pollIntervalMs: parseOptionalPositiveInt(env.FOUNDRY_POLL_INTERVAL_MS),
+        diskWatermarkPct: parseOptionalPositiveInt(env.FOUNDRY_DISK_GC_WATERMARK_PCT),
         shadowMergeOnly: shadowMerge,
         clock,
       });

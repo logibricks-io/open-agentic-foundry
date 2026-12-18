@@ -239,15 +239,36 @@ export class FoundryOrchestrator {
         });
       }
     } else {
-      const claimed = this.stateStore.claimNextQueuedTask({
+      const resumableStates = options.shadowMergeOnly
+        ? (["REVIEWING", "VISUAL_QA", "ANVIL_GATING", "IMPLEMENTING", "TRIAGING"] as const)
+        : ([
+            "READY_TO_MERGE",
+            "REVIEWING",
+            "VISUAL_QA",
+            "ANVIL_GATING",
+            "IMPLEMENTING",
+            "TRIAGING",
+          ] as const);
+
+      const resumed = this.stateStore.claimNextResumableTask({
         ownerWorkerId: workerId,
         ttlMs: leaseTtlMs,
+        states: resumableStates,
       });
-      if (!claimed) {
-        return { status: "NO_QUEUED_TASK", task: null };
+      if (resumed) {
+        task = resumed.task;
+        fencingToken = resumed.lease.fencing_token;
+      } else {
+        const claimed = this.stateStore.claimNextQueuedTask({
+          ownerWorkerId: workerId,
+          ttlMs: leaseTtlMs,
+        });
+        if (!claimed) {
+          return { status: "NO_QUEUED_TASK", task: null };
+        }
+        task = claimed.task;
+        fencingToken = claimed.lease.fencing_token;
       }
-      task = claimed.task;
-      fencingToken = claimed.lease.fencing_token;
     }
 
     const project = this.stateStore.getProject(task.project_id);
@@ -274,10 +295,15 @@ export class FoundryOrchestrator {
     };
 
     try {
-      // Provision or re-attach Crucible detached git worktree.
+      // Provision or re-attach Crucible detached git worktree (survives daemon restarts across AWAITING_HUMAN).
       let crucible = this.activeCrucibles.get(task.id);
       if (!crucible) {
-        crucible = this.crucibleManager.provisionCrucible({
+        const expectedPaths = this.crucibleManager.pathPolicy.resolveTaskWorktreePaths({
+          repoSlugOrName: manifest.project.repo,
+          taskSlug: task.id,
+          isolateInTaskContainer: manifest.project.sibling_links.length > 0,
+        });
+        const crucibleInput = {
           taskId: task.id,
           taskSlug: task.id,
           manifest,
@@ -285,7 +311,15 @@ export class FoundryOrchestrator {
           ...(options.pairedUpstreamWorktrees
             ? { pairedUpstreamWorktrees: options.pairedUpstreamWorktrees }
             : {}),
-        });
+        };
+        const hasPersistedWorktree =
+          task.attempt_count > 0 &&
+          Boolean(task.worktree_path || task.candidate_sha) &&
+          fs.existsSync(path.join(expectedPaths.worktreePath, ".git"));
+
+        crucible = hasPersistedWorktree
+          ? this.crucibleManager.reattachExistingCrucible(crucibleInput)
+          : this.crucibleManager.provisionCrucible(crucibleInput);
         this.activeCrucibles.set(task.id, crucible);
       }
 

@@ -69,3 +69,17 @@ Read this file at Turn 0 before changing code.
 - Why: Once pushed to a public GitHub repository, git history is scraped within seconds by public mirrors; even a "harmless" internal hostname or local username in a test fixture leaks infrastructure metadata.
 - Rule: Construct all fixtures from synthetic `acme-org` domains and run `guard:oss` automatically in pre-commit and CI.
 - Seen: Seed baseline.
+
+### 4. Container Builds & Long-Running Daemon Lifecycles
+
+**Exclude `*.tsbuildinfo` alongside `dist/` in `.dockerignore` and run `tsc -b --clean` inside image builds.**
+- Why: When `.dockerignore` strips `packages/*/dist` while allowing host `tsconfig.tsbuildinfo` files into the Docker build context, `tsc -b` treats incremental caches as fresh and emits zero JavaScript files (`ERR_MODULE_NOT_FOUND` on container boot).
+- Rule: Always ignore `*.tsbuildinfo` in `.dockerignore`, run `pnpm clean && pnpm build` inside container builder stages, and assert critical entrypoint artifacts (`test -f ./packages/cli/dist/bin.js`) at build time.
+- Evidence: Dockerfile, .dockerignore
+- Seen: 1× (2026-12-18)
+
+**Daemon poll loops must claim unleased resumed in-flight tasks and reattach persisted worktrees across container restarts.**
+- Why: External HTTP webhooks transition `AWAITING_HUMAN` tasks directly into `ANVIL_GATING` or `IMPLEMENTING` without an active lease; a poll loop querying only `state = 'QUEUED'` or assuming an in-memory `Map` of active worktrees stalls resumed tasks after a daemon restart.
+- Rule: Poll unleased resumable in-flight states (`claimNextResumableTask`) before `QUEUED`, and re-hydrate existing `.git` worktrees (`reattachExistingCrucible`) when `task.attempt_count > 0`.
+- Evidence: packages/orchestrator/src/pipeline-orchestrator.ts
+- Seen: 1× (2026-12-18)

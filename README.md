@@ -114,16 +114,27 @@ open-agentic-foundry/
 
 ---
 
-## Development
+## Development & Local Docker Trial
 
 ```bash
 pnpm guard:oss           # Zero-leakage, secret, binary, and architectural boundary dies (< 5s)
 pnpm typecheck           # Workspace-wide TypeScript project references check
 pnpm test                # Full deterministic guard, unit, chaos & 8-trap proving-ground suite
-pnpm test:chaos          # Tier-1 SIGKILL crash-recovery & lease-fencing chaos suite
-pnpm test:proving-ground # Tier-2 8-trap synthetic cartridge end-to-end verification
+pnpm test:chaos          # Tier-1 SIGKILL crash-recovery, lease-fencing & 72h burn-in chaos suite
+pnpm test:proving-ground # Tier-2 8-trap & Tier-3 multi-repo PairedCapsule proving ground
 pnpm build               # Build all 9 workspace packages
 ```
+
+To trial-run and debug the full control plane locally in Docker (with zero external API keys, live `/dashboard` on `http://127.0.0.1:4310/dashboard`, and interactive `AWAITING_HUMAN` approval):
+
+```bash
+docker compose up -d --build
+docker compose exec foundry foundry doctor
+docker compose exec foundry node /app/deploy/docker/seed-demo-cartridge.mjs
+docker compose exec foundry foundry status
+```
+
+See [deploy/docker/README.md](deploy/docker/README.md) for the step-by-step live webhook approval and container restart debugging guide.
 
 ---
 

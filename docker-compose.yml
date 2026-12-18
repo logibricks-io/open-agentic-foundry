@@ -1,0 +1,35 @@
+services:
+  foundry:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: open-agentic-foundry:local
+    container_name: foundry-control-plane
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FOUNDRY_PORT:-4310}:4310"
+    environment:
+      FOUNDRY_ENV: ${FOUNDRY_ENV:-development}
+      FOUNDRY_HOST: 0.0.0.0
+      FOUNDRY_PORT: 4310
+      FOUNDRY_DATA_DIR: /var/lib/foundry/data
+      FOUNDRY_WORKTREE_ROOT: /var/lib/foundry/worktrees.repo
+      FOUNDRY_LIGHT_SLOTS: ${FOUNDRY_LIGHT_SLOTS:-4}
+      FOUNDRY_HEAVY_VERIFY_SLOTS: ${FOUNDRY_HEAVY_VERIFY_SLOTS:-1}
+      FOUNDRY_POLL_INTERVAL_MS: ${FOUNDRY_POLL_INTERVAL_MS:-2000}
+      FOUNDRY_DISK_GC_WATERMARK_PCT: ${FOUNDRY_DISK_GC_WATERMARK_PCT:-75}
+      FOUNDRY_DECISION_HMAC_SECRET: ${FOUNDRY_DECISION_HMAC_SECRET:-foundry-local-docker-trial-hmac-32b-key}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-foundry-local-docker-slack-signing-key}
+      FEISHU_ENCRYPT_KEY: ${FEISHU_ENCRYPT_KEY:-}
+      FEISHU_VERIFICATION_TOKEN: ${FEISHU_VERIFICATION_TOKEN:-}
+      # Prepend `/opt/foundry-sandbox-clis` for zero-API-key local trial & debugging.
+      # Remove `/opt/foundry-sandbox-clis:` when mounting real host agent CLIs into the container.
+      PATH: ${FOUNDRY_CONTAINER_PATH:-/opt/foundry-sandbox-clis:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+    volumes:
+      - foundry_data:/var/lib/foundry/data
+      - foundry_worktrees:/var/lib/foundry/worktrees.repo
+
+volumes:
+  foundry_data:
+  foundry_worktrees:

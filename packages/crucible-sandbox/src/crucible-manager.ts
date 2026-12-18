@@ -246,6 +246,75 @@ export class CrucibleSandboxManager {
     }
   }
 
+  public reattachExistingCrucible(input: ProvisionCrucibleInput): CrucibleHandle {
+    const projectId = input.manifest.project.id;
+    const mirrorPath = this.mirrorPool.getMirrorPath(projectId);
+    const baseRef = input.baseRef ?? input.manifest.project.default_branch;
+    const baseSha = this.mirrorPool.resolveRef(projectId, baseRef);
+
+    const hasSiblingLinks = input.manifest.project.sibling_links.length > 0;
+    const paths = this.pathPolicy.resolveTaskWorktreePaths({
+      repoSlugOrName: input.manifest.project.repo,
+      taskSlug: input.taskSlug,
+      isolateInTaskContainer: hasSiblingLinks,
+    });
+
+    if (!fs.existsSync(path.join(paths.worktreePath, ".git"))) {
+      throw new FailClosedError(
+        "FORBIDDEN_WORKTREE_PATH",
+        `Cannot reattach Crucible: valid git worktree not found at "${paths.worktreePath}"`,
+      );
+    }
+
+    let mountedSiblingLinks: MountedSiblingLink[] = [];
+    if (hasSiblingLinks) {
+      for (const link of input.manifest.project.sibling_links) {
+        const candidateLinkPath = path.resolve(paths.worktreePath, link.alias);
+        if (fs.existsSync(candidateLinkPath) && fs.lstatSync(candidateLinkPath).isSymbolicLink()) {
+          fs.unlinkSync(candidateLinkPath);
+        }
+      }
+      const autoMainCheckouts: Record<string, string> = {
+        ...(input.mainMirrorCheckouts ?? {}),
+      };
+      for (const link of input.manifest.project.sibling_links) {
+        if (
+          !autoMainCheckouts[link.upstream_project_id] &&
+          !input.pairedUpstreamWorktrees?.[link.upstream_project_id] &&
+          fs.existsSync(this.mirrorPool.getMirrorPath(link.upstream_project_id))
+        ) {
+          autoMainCheckouts[link.upstream_project_id] =
+            this.mirrorPool.ensureReferenceCheckout(link.upstream_project_id, "HEAD");
+        }
+      }
+      mountedSiblingLinks = this.siblingResolver.mountLinks({
+        worktreePath: paths.worktreePath,
+        siblingLinks: input.manifest.project.sibling_links,
+        pairedUpstreamWorktrees: input.pairedUpstreamWorktrees,
+        mainMirrorCheckouts: autoMainCheckouts,
+      });
+    }
+
+    const sandboxEnv = SandboxEnvironmentBuilder.provision({
+      baseDir: this.envRootDir,
+      taskSlug: `${projectId}-${input.taskSlug}`,
+      isolateHome: input.manifest.sandbox.isolate_home,
+      stripHostCredentials: input.manifest.sandbox.strip_host_git_credentials,
+      extraEnv: input.extraEnv,
+    });
+
+    return {
+      taskId: input.taskId,
+      projectId,
+      taskSlug: input.taskSlug,
+      baseSha,
+      mirrorPath,
+      paths,
+      mountedSiblingLinks,
+      sandboxEnv,
+    };
+  }
+
   public inspectWorktree(worktreePath: string): CrucibleWorktreeInspection {
     const safePath = this.pathPolicy.assertInsideWorktreeRoot(worktreePath, "inspect worktreePath");
     if (!fs.existsSync(safePath)) {

@@ -40,7 +40,7 @@ const REVIEWED_CURSOR_REGEX = /^<!--\s*reviewed-through:\s*.*?-->/;
  * - Seen: 2× (2026-06-13, 2026-06-14)
  */
 const SPARK_BLOCK_REGEX =
-  /\*\*([^\n*]+)\*\*\n([\s\S]*?- Seen:\s*(?:Seed baseline\.|(\d+)×\s*\(([^)]+)\)))/g;
+  /\*\*([^\n*]+)\*\*\n((?:- [^\n]+\n)*- Seen:\s*(?:Seed baseline\.|(\d+)[×x]\s*\(([^)]+)\)))/g;
 
 function normalizeRuleKey(title: string): string {
   return title.trim().replace(/\s+/g, " ").toLowerCase();

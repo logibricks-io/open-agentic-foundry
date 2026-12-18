@@ -10,7 +10,7 @@
 
 - **`NightlyRetroAuditor`**:
   - **`auditAndPromote` / `applyToWorkspaceFiles`**: Fails closed on empty or unreadable `LESSONS.md` / `docs/code-standards.md` files (`PARSE_FAILURE` / `UNKNOWN_READ_FAILURE`) and validates `YYYY-MM-DD` UTC dates.
-  - Deduplicates incidents occurring on the same UTC date so same-day retries never falsely trip the 3-day escalation threshold.
+  - Deduplicates incidents occurring on the same UTC date so same-day retries never falsely trip the 3-day escalation threshold, parsing contiguous bullet blocks (`- Seen: N× (...)` or `Nx (...)`) without spanning across blank lines.
   - Once a Spark accumulates `>= 3` distinct UTC dates (`escalationDayThreshold = 3`) and is not yet present in `docs/code-standards.md`, appends a structured Alloy verification rule row under `## 4. Auto-Promoted Alloy Rules (3-Strike Escalations)` and updates `<!-- reviewed-through: ... -->`.
 
 ## 3. Verification

@@ -1247,6 +1247,111 @@ export class FoundryStateStore {
     });
   }
 
+  public claimNextResumableTask(input: {
+    ownerWorkerId: string;
+    ttlMs: number;
+    states?: readonly TaskState[];
+    metadata?: LeaseMetadata;
+  }): { task: Task; lease: Lease } | null {
+    if (!Number.isFinite(input.ttlMs) || input.ttlMs <= 0) {
+      throw new FailClosedError("SCHEMA_INVALID", "claimNextResumableTask ttlMs must be > 0");
+    }
+    const targetStates = input.states ?? [
+      "READY_TO_MERGE",
+      "REVIEWING",
+      "VISUAL_QA",
+      "ANVIL_GATING",
+      "IMPLEMENTING",
+      "TRIAGING",
+    ];
+    if (targetStates.length === 0) {
+      return null;
+    }
+    const metadata =
+      input.metadata !== undefined ? LeaseMetadataSchema.parse(input.metadata) : undefined;
+
+    return this.runImmediateTransaction(() => {
+      const nowMs = this.clock.nowMs();
+      const nowIso = new Date(nowMs).toISOString();
+      const expiresAtMs = nowMs + Math.trunc(input.ttlMs);
+      const expiresAtIso = new Date(expiresAtMs).toISOString();
+
+      const placeholders = targetStates.map(() => "?").join(", ");
+      const candidate = this.db
+        .prepare(
+          `SELECT t.*
+           FROM tasks t
+           LEFT JOIN leases l ON l.resource_key = ('task:' || t.id)
+           WHERE t.state IN (${placeholders})
+             AND (l.resource_key IS NULL OR l.expires_at_ms <= ?)
+           ORDER BY t.priority ASC, t.updated_at ASC, t.id ASC
+           LIMIT 1`,
+        )
+        .get(...targetStates, nowMs) as
+        | Parameters<FoundryStateStore["hydrateTaskRow"]>[0]
+        | undefined;
+
+      if (!candidate) {
+        return null;
+      }
+
+      const task = this.hydrateTaskRow(candidate);
+      const resourceKey: ResourceKey = `task:${task.id}`;
+      const fencingToken = this.nextFencingTokenInTx(resourceKey);
+      const leaseMeta: LeaseMetadata = {
+        ...metadata,
+        state_at_acquire: task.state,
+      };
+
+      this.db
+        .prepare(
+          `INSERT INTO leases (
+             resource_key, owner_worker_id, fencing_token, acquired_at, heartbeat_at, expires_at, expires_at_ms, metadata_json
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(resource_key) DO UPDATE SET
+             owner_worker_id = excluded.owner_worker_id,
+             fencing_token = excluded.fencing_token,
+             acquired_at = excluded.acquired_at,
+             heartbeat_at = excluded.heartbeat_at,
+             expires_at = excluded.expires_at,
+             expires_at_ms = excluded.expires_at_ms,
+             metadata_json = excluded.metadata_json`,
+        )
+        .run(
+          resourceKey,
+          input.ownerWorkerId,
+          fencingToken,
+          nowIso,
+          nowIso,
+          expiresAtIso,
+          expiresAtMs,
+          JSON.stringify(leaseMeta),
+        );
+
+      this.appendAuditEventInTx({
+        eventType: "TASK_RESUMED_CLAIMED",
+        entityType: "task",
+        entityId: task.id,
+        actorId: input.ownerWorkerId,
+        fencingToken,
+        payload: { state: task.state, expiresAt: expiresAtIso },
+      });
+
+      return {
+        task,
+        lease: LeaseSchema.parse({
+          resource_key: resourceKey,
+          owner_worker_id: input.ownerWorkerId,
+          fencing_token: fencingToken,
+          acquired_at: nowIso,
+          heartbeat_at: nowIso,
+          expires_at: expiresAtIso,
+          metadata: leaseMeta,
+        }),
+      };
+    });
+  }
+
   public transitionTaskState(input: TransitionTaskInput): Task {
     return this.runImmediateTransaction(() => {
       const leaseOwner = this.assertValidTaskLeaseInTx(input.taskId, input.fencingToken);

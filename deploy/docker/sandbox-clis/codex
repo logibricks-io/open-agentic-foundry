@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+
+/**
+ * Deterministic Sandbox Stand-In CLI for `codex` (`codex exec --json <prompt>`).
+ * Emits orthogonal Model Family B (OpenAI) review JSON inside Docker trial mode.
+ */
+process.stdout.write(
+  `${JSON.stringify({
+    type: "status",
+    content: "[sandbox-codex] Running orthogonal adversarial review over diff and Gate G3 report...",
+  })}\n`,
+);
+
+process.stdout.write(
+  `${JSON.stringify({
+    type: "result",
+    result: JSON.stringify({
+      approved: true,
+      summary:
+        "Orthogonal container review passed: runtime Revert-to-Red regression coverage and boundary invariants verified.",
+      quantifiedFindings: [],
+    }),
+  })}\n`,
+);

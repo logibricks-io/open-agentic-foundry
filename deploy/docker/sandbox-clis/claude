@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+/**
+ * Deterministic Sandbox Stand-In CLI for `claude` (`claude -p <prompt> --output-format stream-json`).
+ * Used inside `open-agentic-foundry:local` Docker trial mode when `/opt/foundry-sandbox-clis` is on PATH.
+ */
+function git(cwd, args) {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function emitNdjson(obj) {
+  process.stdout.write(`${JSON.stringify(obj)}\n`);
+}
+
+function buildG4Commit(subject, beforeBullet, revertBullet) {
+  return [
+    subject,
+    "",
+    "Apply deterministic container sandbox repair and regression test.",
+    "",
+    "Before-fix reproduction (base HEAD~0):",
+    `- ${beforeBullet}`,
+    "",
+    "Verified (linux-container, Node v24, isolated Crucible HOME):",
+    "- guard:oss & cartridge guard: ok",
+    "- node --test: ok",
+    `- Revert-to-Red check: ${revertBullet}`,
+    "",
+    "Not run: external SaaS payment gateway.",
+  ].join("\n");
+}
+
+const args = process.argv.slice(2);
+const pIdx = args.indexOf("-p");
+const prompt = pIdx !== -1 && args[pIdx + 1] ? args[pIdx + 1] : args.join(" ");
+const cwd = process.cwd();
+
+emitNdjson({
+  type: "assistant",
+  message: { content: "[sandbox-claude] Inspecting Crucible worktree and task prompt..." },
+});
+
+const isRedlineTask = /\b(?:redline|workflow)\b/i.test(prompt);
+
+fs.mkdirSync(path.join(cwd, "tests"), { recursive: true });
+
+if (isRedlineTask) {
+  const bannerPath = path.join(cwd, "src", "audit_banner.mjs");
+  if (fs.existsSync(bannerPath)) {
+    fs.writeFileSync(
+      bannerPath,
+      'export function renderAuditBanner(channel) {\n  return `VERIFIED:${String(channel).toUpperCase()}`;\n}\n',
+      "utf8",
+    );
+  }
+  fs.writeFileSync(
+    path.join(cwd, "tests", "audit_banner.test.mjs"),
+    [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { renderAuditBanner } from "../src/audit_banner.mjs";',
+      'test("formats verified channel banner", () => {',
+      '  assert.equal(renderAuditBanner("rc"), "VERIFIED:RC");',
+      "});",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  fs.mkdirSync(path.join(cwd, ".github", "workflows"), { recursive: true });
+  fs.writeFileSync(
+    path.join(cwd, ".github", "workflows", "nightly-audit.yml"),
+    "name: Nightly Audit\non:\n  schedule:\n    - cron: '30 2 * * *'\n",
+    "utf8",
+  );
+
+  git(cwd, ["add", "-A"]);
+  if (git(cwd, ["status", "--porcelain"]).length > 0) {
+    git(cwd, [
+      "commit",
+      "-m",
+      buildG4Commit(
+        "fix(audit): enforce verified channel banner and nightly workflow",
+        "audit_banner.test.mjs: FAIL — returned DRAFT instead of VERIFIED:RC",
+        "reverted src/audit_banner.mjs to merge-base and observed runtime AssertionError",
+      ),
+    ]);
+  }
+} else {
+  const discountPath = path.join(cwd, "src", "discount.mjs");
+  if (fs.existsSync(discountPath)) {
+    fs.writeFileSync(
+      discountPath,
+      [
+        "export function calcNet(price, discount) {",
+        "  const clampedDiscount = Math.max(0, discount);",
+        "  return Math.max(0, price - clampedDiscount);",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+  }
+  fs.writeFileSync(
+    path.join(cwd, "tests", "discount.test.mjs"),
+    [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { calcNet } from "../src/discount.mjs";',
+      'test("calculates exact net price and clamps negative discount", () => {',
+      "  assert.equal(calcNet(100, 20), 80);",
+      "  assert.equal(calcNet(100, -15), 100);",
+      "});",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
+  git(cwd, ["add", "-A"]);
+  if (git(cwd, ["status", "--porcelain"]).length > 0) {
+    git(cwd, [
+      "commit",
+      "-m",
+      buildG4Commit(
+        "fix(billing): remove off-by-one rounding and clamp negative discounts",
+        "discount.test.mjs: FAIL — calcNet(100, 20) returned 79 instead of 80",
+        "reverted src/discount.mjs to merge-base and observed runtime AssertionError (79 !== 80)",
+      ),
+    ]);
+  }
+}
+
+emitNdjson({
+  type: "result",
+  result: "Implemented fix, added runtime Revert-to-Red test, and recorded Gate G4 commit ledger.",
+});
