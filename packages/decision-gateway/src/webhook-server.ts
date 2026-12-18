@@ -3,6 +3,13 @@ import https from "node:https";
 import type net from "node:net";
 import { FailClosedError } from "@foundry/contracts";
 import type { DecisionGatewayService } from "./gateway-service.js";
+import {
+  buildControlPlaneStatusSnapshot,
+  type ControlPlaneStatusSnapshot,
+  renderDashboardHtml,
+  renderPrometheusMetrics,
+  type SlotUsageTelemetry,
+} from "./observability.js";
 import type { InboundWebhookRequest } from "./ports.js";
 
 export interface DecisionWebhookServerOptions {
@@ -10,6 +17,7 @@ export interface DecisionWebhookServerOptions {
   host?: string;
   port?: number;
   maxBodyBytes?: number;
+  slotTelemetryProvider?: () => SlotUsageTelemetry;
   tls?: {
     key: string | Buffer;
     cert: string | Buffer;
@@ -97,6 +105,8 @@ export class DecisionWebhookServer {
   private readonly server: http.Server | https.Server;
   private readonly isTls: boolean;
   private readonly sockets = new Set<net.Socket>();
+  private readonly slotTelemetryProvider?: () => SlotUsageTelemetry;
+  private readonly startedAtMs: number;
   private boundPort: number | null = null;
 
   public constructor(options: DecisionWebhookServerOptions) {
@@ -105,6 +115,8 @@ export class DecisionWebhookServer {
     this.requestedPort = options.port ?? 0;
     this.maxBodyBytes = options.maxBodyBytes ?? 256 * 1024;
     this.isTls = options.tls !== undefined;
+    this.slotTelemetryProvider = options.slotTelemetryProvider;
+    this.startedAtMs = this.gateway.clock.nowMs();
 
     const handler = (req: http.IncomingMessage, res: http.ServerResponse): void => {
       void this.handleHttpRequest(req, res);
@@ -190,6 +202,30 @@ export class DecisionWebhookServer {
     res.end(body);
   }
 
+  private computeStatusSnapshot(): ControlPlaneStatusSnapshot {
+    return buildControlPlaneStatusSnapshot({
+      stateStore: this.gateway.stateStore,
+      slots: this.slotTelemetryProvider?.(),
+      startedAtMs: this.startedAtMs,
+      nowMs: this.gateway.clock.nowMs(),
+    });
+  }
+
+  private writeText(
+    res: http.ServerResponse,
+    statusCode: number,
+    contentType: string,
+    text: string,
+  ): void {
+    const buf = Buffer.from(text, "utf8");
+    res.writeHead(statusCode, {
+      "content-type": contentType,
+      "content-length": buf.length,
+      "cache-control": "no-store",
+    });
+    res.end(buf);
+  }
+
   private async handleHttpRequest(
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -201,6 +237,27 @@ export class DecisionWebhookServer {
 
       if (method === "GET" && pathname === "/healthz") {
         this.writeJson(res, 200, { status: "ok" });
+        return;
+      }
+
+      if (method === "GET" && pathname === "/metrics") {
+        const prom = renderPrometheusMetrics(this.computeStatusSnapshot());
+        this.writeText(res, 200, "text/plain; version=0.0.4; charset=utf-8", prom);
+        return;
+      }
+
+      if (method === "GET" && pathname === "/api/v1/status") {
+        this.writeJson(
+          res,
+          200,
+          this.computeStatusSnapshot() as unknown as Record<string, unknown>,
+        );
+        return;
+      }
+
+      if (method === "GET" && (pathname === "/" || pathname === "/dashboard")) {
+        const html = renderDashboardHtml(this.computeStatusSnapshot());
+        this.writeText(res, 200, "text/html; charset=utf-8", html);
         return;
       }
 

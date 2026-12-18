@@ -12,9 +12,11 @@ import {
   DecisionGatewayService,
   DecisionHmacSigner,
   DecisionWebhookServer,
+  FeishuCardAdapter,
   GitHubWebhookCommentAdapter,
   LocalApiCliAdapter,
   LocalDecisionCliClient,
+  SlackInteractiveAdapter,
   WeComCardAdapter,
 } from "../src/index.js";
 
@@ -456,5 +458,182 @@ describe("@foundry/decision-gateway — Parking, HTTPS/HTTP Webhooks, CLI, GitHu
     );
     expect(okResp.status).toBe(200);
     expect(store.getTask("task-wecom-1")?.state).toBe("REVIEWING");
+  });
+
+  it("verifies SlackInteractiveAdapter, FeishuCardAdapter, Swiss-Industrial /dashboard HTML, and Prometheus /metrics", async () => {
+    const slackSecret = "slack-signing-secret-synthetic-32bytes";
+    const feishuKey = "feishu-encrypt-key-synthetic-32bytes";
+
+    const slackAdapter = new SlackInteractiveAdapter({
+      signingSecret: slackSecret,
+      clock,
+    });
+    const feishuAdapter = new FeishuCardAdapter({
+      encryptKey: feishuKey,
+      verificationToken: "feishu-verify-tok",
+      clock,
+    });
+
+    const gateway = new DecisionGatewayService({
+      stateStore: store,
+      hmacSecret: SYNTHETIC_HMAC_SECRET,
+      clock,
+      adapters: [slackAdapter, feishuAdapter],
+    });
+
+    server = new DecisionWebhookServer({
+      gateway,
+      host: "127.0.0.1",
+      port: 0,
+      slotTelemetryProvider: () => ({
+        light: { capacity: 4, inUse: 2, queued: 1 },
+        heavy: { capacity: 1, inUse: 1, queued: 0 },
+      }),
+    });
+    const baseUrl = await server.start();
+
+    // 1. Park two tasks (one resolved via Slack form-encoded block_actions, one via Feishu card callback).
+    const shaSlack = "1234abcd".repeat(5);
+    const { fencingToken: tokSlack } = seedImplementingTask("task-slack-1", shaSlack);
+    await gateway.parkTask({
+      ticketId: "tkt-slack-1",
+      taskId: "task-slack-1",
+      fencingToken: tokSlack,
+      reason: "UX_CHANGE",
+      tldr: "Confirm Slack Block Kit interactive decision.",
+      baseHeadSha: shaSlack,
+      notifyChannels: ["slack-webhook"],
+      options: [
+        {
+          id: "ship-it",
+          label: "Ship It",
+          description: "Proceed to REVIEWING.",
+          effect: "RESUME",
+          resume_state: "REVIEWING",
+          granted_redline_globs: [],
+        },
+      ],
+    });
+
+    // Check Prometheus `/metrics` and `/dashboard` while 1 ticket is OPEN!
+    const metricsRes = await fetch(`${baseUrl}/metrics`);
+    expect(metricsRes.status).toBe(200);
+    const metricsBody = await metricsRes.text();
+    expect(metricsBody).toContain('foundry_tasks_by_state{state="AWAITING_HUMAN"} 1');
+    expect(metricsBody).toContain('foundry_slots_in_use{tier="light"} 2');
+    expect(metricsBody).toContain('foundry_slots_in_use{tier="heavy"} 1');
+    expect(metricsBody).toContain("foundry_open_decision_tickets 1");
+    expect(metricsBody).toContain("foundry_audit_chain_valid 1");
+
+    const dashRes = await fetch(`${baseUrl}/dashboard`);
+    expect(dashRes.status).toBe(200);
+    const dashHtml = await dashRes.text();
+    expect(dashHtml).toContain("--foundry-obsidian: #0B0C0E");
+    expect(dashHtml).toContain("--foundry-ember: #FF5A1F");
+    expect(dashHtml).toContain("--foundry-tempered-teal: #14B8A6");
+    expect(dashHtml).toContain("tkt-slack-1");
+
+    // Slack form-encoded `block_actions` callback with valid `v0=` HMAC signature -> 200!
+    const tsSec = String(Math.floor(clock.nowMs() / 1000));
+    const slackFormBody = Buffer.from(
+      new URLSearchParams({
+        payload: JSON.stringify({
+          type: "block_actions",
+          trigger_id: "1337.9988.slack",
+          user: { id: "U01STAFF", username: "staff_reviewer" },
+          actions: [{ value: `foundry:v1:tkt-slack-1:ship-it:${shaSlack}` }],
+        }),
+      }).toString(),
+      "utf8",
+    );
+    const slackSig = slackAdapter.computeSlackSignature(tsSec, slackFormBody);
+
+    const slackBadRes = await fetch(`${baseUrl}/api/v1/webhooks/slack-webhook`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-slack-request-timestamp": tsSec,
+        "x-slack-signature": "v0=" + "0".repeat(64),
+      },
+      body: slackFormBody,
+    });
+    expect(slackBadRes.status).toBe(401);
+
+    const slackOkRes = await fetch(`${baseUrl}/api/v1/webhooks/slack-webhook`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-slack-request-timestamp": tsSec,
+        "x-slack-signature": slackSig,
+      },
+      body: slackFormBody,
+    });
+    expect(slackOkRes.status).toBe(200);
+    expect(store.getTask("task-slack-1")?.state).toBe("REVIEWING");
+
+    // 2. Feishu URL challenge + signed interactive card action callback -> 200!
+    const challengeRes = await fetch(`${baseUrl}/api/v1/webhooks/feishu-card`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "url_verification",
+        token: "feishu-verify-tok",
+        challenge: "feishu-echo-ok",
+      }),
+    });
+    expect(challengeRes.status).toBe(200);
+    expect(await challengeRes.json()).toEqual({ challenge: "feishu-echo-ok" });
+
+    const shaFeishu = "abcd5678".repeat(5);
+    const { fencingToken: tokFeishu } = seedImplementingTask("task-feishu-1", shaFeishu);
+    await gateway.parkTask({
+      ticketId: "tkt-feishu-1",
+      taskId: "task-feishu-1",
+      fencingToken: tokFeishu,
+      reason: "SPEC_CONFLICT",
+      tldr: "Confirm Feishu interactive card approval.",
+      baseHeadSha: shaFeishu,
+      notifyChannels: ["feishu-card"],
+      options: [
+        {
+          id: "proceed",
+          label: "Proceed",
+          description: "Resume implementation.",
+          effect: "RESUME",
+          resume_state: "IMPLEMENTING",
+          granted_redline_globs: [],
+        },
+      ],
+    });
+
+    const feishuRaw = Buffer.from(
+      JSON.stringify({
+        header: { event_id: "ev-feishu-001" },
+        event: {
+          operator: { open_id: "ou_principal_architect" },
+          action: {
+            value: {
+              foundry_action: `foundry:v1:tkt-feishu-1:proceed:${shaFeishu}`,
+            },
+          },
+        },
+      }),
+      "utf8",
+    );
+    const larkNonce = "lark-nonce-77";
+    const larkSig = feishuAdapter.computeLarkSignature(tsSec, larkNonce, feishuRaw);
+
+    const feishuOkRes = await fetch(`${baseUrl}/api/v1/webhooks/feishu-card`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-lark-request-timestamp": tsSec,
+        "x-lark-request-nonce": larkNonce,
+        "x-lark-signature": larkSig,
+      },
+      body: feishuRaw,
+    });
+    expect(feishuOkRes.status).toBe(200);
+    expect(store.getTask("task-feishu-1")?.state).toBe("IMPLEMENTING");
   });
 });

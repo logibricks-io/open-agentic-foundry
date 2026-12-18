@@ -15,8 +15,10 @@ import {
   type DecisionChannelAdapter,
   DecisionGatewayService,
   DecisionWebhookServer,
+  FeishuCardAdapter,
   GitHubWebhookCommentAdapter,
   LocalApiCliAdapter,
+  SlackInteractiveAdapter,
   WeComCardAdapter,
 } from "@foundry/decision-gateway";
 import { FoundryOrchestrator, type PipelineExecutionReport } from "@foundry/orchestrator";
@@ -33,6 +35,11 @@ export interface FoundryDaemonRuntimeOptions {
     corpId: string;
     callbackToken: string;
     encodingAesKey: string;
+  };
+  slackSigningSecret?: string;
+  feishuConfig?: {
+    encryptKey: string;
+    verificationToken?: string;
   };
   host?: string;
   port?: number;
@@ -105,6 +112,24 @@ export class FoundryDaemonRuntime {
       adapters.push(new WeComCardAdapter(options.wecomConfig));
     }
 
+    if (options.slackSigningSecret) {
+      adapters.push(
+        new SlackInteractiveAdapter({
+          signingSecret: options.slackSigningSecret,
+          clock: this.clock,
+        }),
+      );
+    }
+
+    if (options.feishuConfig) {
+      adapters.push(
+        new FeishuCardAdapter({
+          ...options.feishuConfig,
+          clock: this.clock,
+        }),
+      );
+    }
+
     this.decisionGateway = new DecisionGatewayService({
       stateStore: this.stateStore,
       hmacSecret: options.hmacSecret,
@@ -116,6 +141,21 @@ export class FoundryDaemonRuntime {
       gateway: this.decisionGateway,
       host: options.host ?? "127.0.0.1",
       port: options.port ?? 4310,
+      slotTelemetryProvider: () => {
+        const snap = this.slotGovernor.snapshot();
+        return {
+          light: {
+            capacity: snap.light.capacity,
+            inUse: snap.light.inUse,
+            queued: snap.light.queued,
+          },
+          heavy: {
+            capacity: snap.heavy.capacity,
+            inUse: snap.heavy.inUse,
+            queued: snap.heavy.queued,
+          },
+        };
+      },
     });
 
     this.orchestrator = new FoundryOrchestrator({
