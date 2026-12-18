@@ -1,0 +1,26 @@
+{
+  "name": "@foundry/visual-qa",
+  "version": "0.1.0",
+  "description": "Three-stage privilege-isolated Visual QA pipeline: synthetic preview seeding, 2-hop AST + live DOM scene planning, 2x Retina recording, mismatch detection, and on-screen secret destruction.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@foundry/contracts": "workspace:*",
+    "@foundry/crucible-sandbox": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

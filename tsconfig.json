@@ -12,6 +12,7 @@
     { "path": "./packages/crucible-sandbox" },
     { "path": "./packages/decision-gateway" },
     { "path": "./packages/anvil-gates" },
-    { "path": "./packages/agent-drivers" }
+    { "path": "./packages/agent-drivers" },
+    { "path": "./packages/visual-qa" }
   ]
 }

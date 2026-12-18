@@ -26,6 +26,9 @@ importers:
       '@foundry/state-store':
         specifier: workspace:*
         version: link:packages/state-store
+      '@foundry/visual-qa':
+        specifier: workspace:*
+        version: link:packages/visual-qa
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -83,6 +86,18 @@ importers:
       '@foundry/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/visual-qa:
+    dependencies:
+      '@foundry/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@foundry/crucible-sandbox':
+        specifier: workspace:*
+        version: link:../crucible-sandbox
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
 packages:
 
