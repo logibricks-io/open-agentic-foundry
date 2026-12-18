@@ -6,5 +6,7 @@
   "files": [
     "./scripts/guard-oss.d.mts"
   ],
-  "references": []
+  "references": [
+    { "path": "./packages/contracts" }
+  ]
 }

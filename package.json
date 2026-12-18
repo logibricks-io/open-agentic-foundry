@@ -19,9 +19,9 @@
     "guard:oss": "node ./scripts/guard-oss.mjs",
     "build": "tsc -b",
     "typecheck": "tsc -b && tsc --noEmit -p tsconfig.tests.json",
-    "test": "vitest run",
-    "test:guards": "vitest run tests/guards",
-    "test:chaos": "vitest run tests/chaos",
+    "test": "tsc -b && vitest run",
+    "test:guards": "tsc -b && vitest run tests/guards",
+    "test:chaos": "tsc -b && vitest run tests/chaos",
     "clean": "tsc -b --clean"
   },
   "devDependencies": {
