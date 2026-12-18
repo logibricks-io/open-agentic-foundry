@@ -16,8 +16,8 @@
 
 ## 状态
 
-**Pre-Alpha（架构蓝图与立项治理已完成 —— 尚未可投入生产运行）。**  
-当前已完成全套工程总蓝图（[docs/architecture/00-master-blueprint.md](docs/architecture/00-master-blueprint.md)）、渐进式智能体治理宪章（`CLAUDE.md`、`AGENTS.md`、`LESSONS.md`、`docs/code-standards.md`）、`Harm-First` 安全模型（[SECURITY.md](SECURITY.md)）、目标仓卡带契约模板（[examples/cartridge-manifest.example.yaml](examples/cartridge-manifest.example.yaml)）以及国际化品牌视觉规范（[brand/BRAND_GUIDELINES.zh-CN.md](brand/BRAND_GUIDELINES.zh-CN.md)）。核心运行时子包（`packages/*`）自 **Milestone 1** 启动编码实现。
+**Alpha（Milestone 1–3 已完成 —— 核心控制面、`foundry` CLI、Tier-1 混沌测试与 Tier-2 八大对抗陷阱靶场已全绿验证）。**  
+全部 9 大运行时子包（`@foundry/contracts`、`@foundry/state-store`、`@foundry/crucible-sandbox`、`@foundry/anvil-gates`、`@foundry/agent-drivers`、`@foundry/visual-qa`、`@foundry/decision-gateway`、`@foundry/orchestrator`、`@foundry/cli`）、11 份子系统契约文档（[docs/subsystems/README.md](docs/subsystems/README.md)）、开源零泄露守卫（`tests/guards/`）、Tier-1 `SIGKILL` 崩溃自愈混沌套件（`tests/chaos/`）以及 Tier-2 八大对抗陷阱合成靶场（`tests/proving-ground/`）均已落盘验证；下一步为真实目标业务仓 Shadow Burn-In（Milestone 4）与 72 小时无人值守宿主浸泡（Milestone 5）。
 
 ---
 
@@ -51,8 +51,6 @@
 ---
 
 ## 快速开始
-
-> 注：可执行 CLI 子包将在 Milestone 1–3 完成构建。构建就绪后的标准启动路径如下：
 
 ```bash
 git clone https://github.com/logibricks-io/open-agentic-foundry.git
@@ -119,11 +117,12 @@ open-agentic-foundry/
 ## 开发
 
 ```bash
-pnpm guard:oss      # 开源零泄露、密钥、二进制文件与架构边界极速守卫 (< 5s)
-pnpm typecheck      # 全工作区 TypeScript 类型与工程引用检查
-pnpm test           # 确定性单元测试与契约测试
-pnpm test:chaos     # Tier-1 进程强杀崩溃恢复与租约护栏混沌测试套件
-pnpm build          # 构建全部工作区子包
+pnpm guard:oss           # 开源零泄露、密钥、二进制文件与架构边界极速守卫 (< 5s)
+pnpm typecheck           # 全工作区 TypeScript 类型与工程引用检查
+pnpm test                # 全套守卫、单测、Tier-1 混沌与 Tier-2 八大对抗陷阱测试
+pnpm test:chaos          # Tier-1 进程强杀崩溃恢复与租约护栏混沌测试套件
+pnpm test:proving-ground # Tier-2 八大对抗陷阱合成卡带端到端演练套件
+pnpm build               # 构建全部 9 个工作区子包
 ```
 
 ---

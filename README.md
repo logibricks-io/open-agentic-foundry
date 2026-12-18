@@ -16,8 +16,8 @@ A standalone, polyglot-agnostic autonomous software R&D control plane for engine
 
 ## Status
 
-**Pre-Alpha (Architecture & Bootstrap Complete — Not Yet Ready for Production Use).**  
-The complete engineering blueprint ([docs/architecture/00-master-blueprint.md](docs/architecture/00-master-blueprint.md)), progressive agent governance (`CLAUDE.md`, `AGENTS.md`, `LESSONS.md`, `docs/code-standards.md`), security model ([SECURITY.md](SECURITY.md)), cartridge contract ([examples/cartridge-manifest.example.yaml](examples/cartridge-manifest.example.yaml)), and brand system ([brand/BRAND_GUIDELINES.md](brand/BRAND_GUIDELINES.md)) are in place. Runtime packages (`packages/*`) begin implementation in **Milestone 1**.
+**Alpha (Milestones 1–3 Complete — Core Control Plane, `foundry` CLI, Tier-1 Chaos Suite & Tier-2 8-Trap Proving Ground Verified).**  
+All nine workspace packages (`@foundry/contracts`, `@foundry/state-store`, `@foundry/crucible-sandbox`, `@foundry/anvil-gates`, `@foundry/agent-drivers`, `@foundry/visual-qa`, `@foundry/decision-gateway`, `@foundry/orchestrator`, and `@foundry/cli`), subsystem specifications ([docs/subsystems/README.md](docs/subsystems/README.md)), OSS zero-leakage dies (`tests/guards/`), Tier-1 `SIGKILL` crash-recovery chaos suite (`tests/chaos/`), and Tier-2 8-trap synthetic proving ground (`tests/proving-ground/`) are implemented and verified. Production target-cartridge shadow burn-in (Milestone 4) and 72-hour `launchd` host burn-in (Milestone 5) come next.
 
 ---
 
@@ -51,8 +51,6 @@ Most multi-agent coding pipelines collapse after a few hundred commits because t
 ---
 
 ## Quick start
-
-> Note: Executable CLI commands land in Milestones 1–3. Once Milestone 1–3 packages are built:
 
 ```bash
 git clone https://github.com/logibricks-io/open-agentic-foundry.git
@@ -119,11 +117,12 @@ open-agentic-foundry/
 ## Development
 
 ```bash
-pnpm guard:oss      # Zero-leakage, secret, binary, and architectural boundary dies (< 5s)
-pnpm typecheck      # Workspace-wide TypeScript project references check
-pnpm test           # Deterministic unit & contract tests
-pnpm test:chaos     # Tier-1 SIGKILL crash-recovery & lease-fencing chaos suite
-pnpm build          # Build all workspace packages
+pnpm guard:oss           # Zero-leakage, secret, binary, and architectural boundary dies (< 5s)
+pnpm typecheck           # Workspace-wide TypeScript project references check
+pnpm test                # Full deterministic guard, unit, chaos & 8-trap proving-ground suite
+pnpm test:chaos          # Tier-1 SIGKILL crash-recovery & lease-fencing chaos suite
+pnpm test:proving-ground # Tier-2 8-trap synthetic cartridge end-to-end verification
+pnpm build               # Build all 9 workspace packages
 ```
 
 ---
