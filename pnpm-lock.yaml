@@ -33,6 +33,15 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/decision-gateway:
+    dependencies:
+      '@foundry/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@foundry/state-store':
+        specifier: workspace:*
+        version: link:../state-store
+
   packages/state-store:
     dependencies:
       '@foundry/contracts':

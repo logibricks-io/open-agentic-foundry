@@ -1,0 +1,25 @@
+{
+  "name": "@foundry/decision-gateway",
+  "version": "0.1.0",
+  "description": "Non-blocking AWAITING_HUMAN task parking, HMAC-SHA256 signed DecisionTickets, inbound HTTP/HTTPS webhook server, and CLI/GitHub/WeCom channel adapters.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@foundry/contracts": "workspace:*",
+    "@foundry/state-store": "workspace:*"
+  }
+}

@@ -9,6 +9,7 @@
   "references": [
     { "path": "./packages/contracts" },
     { "path": "./packages/state-store" },
-    { "path": "./packages/crucible-sandbox" }
+    { "path": "./packages/crucible-sandbox" },
+    { "path": "./packages/decision-gateway" }
   ]
 }
