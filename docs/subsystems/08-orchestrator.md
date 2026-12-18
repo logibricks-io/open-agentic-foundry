@@ -1,0 +1,23 @@
+# Subsystem 8: 7-Agent Orchestrator & Multi-Repo DAG (`@foundry/orchestrator`)
+
+## 1. Responsibility & Architectural Boundary
+
+`packages/orchestrator` (`@foundry/orchestrator`) integrates all Milestone 1 and Milestone 2 subsystems into the deterministic 7-role delivery loop—driving tasks from `QUEUED` priority intake through Turn-0 progressive context injection, Anvil Gates `G1–G4`, Visual QA (`Role 5`), post-rebase orthogonal Adversarial Review (`Role 4`), non-blocking `DecisionGateway` parking, `--match-head-commit` fenced merges (`Role 6`), and multi-repository `RepoGraph` downstream triggers.
+
+- **Package**: `@foundry/orchestrator` (`packages/orchestrator/src/index.ts`)
+- **Allowed `@foundry/*` Dependencies**: `["@foundry/contracts", "@foundry/state-store", "@foundry/crucible-sandbox", "@foundry/anvil-gates", "@foundry/agent-drivers", "@foundry/visual-qa", "@foundry/decision-gateway"]`
+
+## 2. Owned Modules & Exported Symbols
+
+| Module | Primary Symbols | Orchestration Guarantee |
+| :--- | :--- | :--- |
+| `packages/orchestrator/src/pipeline-orchestrator.ts` | `FoundryOrchestrator`, `PipelineExecutionReport` | Acquires `LightSlot` for `Role 1–3` and `G1–G4`; bounces mechanical `G1–G4` failures (such as tautological `G3` tests) back to `Role 3` at zero reviewer token cost; parks `G1` redlines, `SPEC_CONFLICT`, `SPIN_LOOP_DEADLOCK`, and `3x` `REVIEW_DEADLOCK` into `AWAITING_HUMAN` while freeing compute slots synchronously; acquires exclusive `HeavySlot` for `Role 5` (`Visual QA`) and `Role 4` (rebasing onto latest `origin/<default_branch>`, re-running `G1–G4`, enforcing orthogonal reviewer model family, and stamping `reviewed_sha`); supports `--shadow-merge` (`SHADOW_READY_TO_MERGE`). |
+| `packages/orchestrator/src/repo-graph.ts` | `RepoGraphCoordinator`, `TriggeredDownstreamTarget` | Validates acyclic upstream/downstream cartridge topologies (`topologicalOrder()`) and computes downstream cartridges triggered by merged upstream file globs (`downstream_dependents.trigger_on_globs`). |
+
+## 3. Verification
+
+```bash
+pnpm guard:oss
+pnpm typecheck
+pnpm vitest run packages/orchestrator
+```

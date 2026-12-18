@@ -30,6 +30,7 @@
     "@foundry/contracts": "workspace:*",
     "@foundry/crucible-sandbox": "workspace:*",
     "@foundry/decision-gateway": "workspace:*",
+    "@foundry/orchestrator": "workspace:*",
     "@foundry/state-store": "workspace:*",
     "@foundry/visual-qa": "workspace:*",
     "@types/node": "^26.6.12",

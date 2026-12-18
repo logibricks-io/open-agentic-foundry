@@ -23,6 +23,9 @@ importers:
       '@foundry/decision-gateway':
         specifier: workspace:*
         version: link:packages/decision-gateway
+      '@foundry/orchestrator':
+        specifier: workspace:*
+        version: link:packages/orchestrator
       '@foundry/state-store':
         specifier: workspace:*
         version: link:packages/state-store
@@ -80,6 +83,30 @@ importers:
       '@foundry/state-store':
         specifier: workspace:*
         version: link:../state-store
+
+  packages/orchestrator:
+    dependencies:
+      '@foundry/agent-drivers':
+        specifier: workspace:*
+        version: link:../agent-drivers
+      '@foundry/anvil-gates':
+        specifier: workspace:*
+        version: link:../anvil-gates
+      '@foundry/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@foundry/crucible-sandbox':
+        specifier: workspace:*
+        version: link:../crucible-sandbox
+      '@foundry/decision-gateway':
+        specifier: workspace:*
+        version: link:../decision-gateway
+      '@foundry/state-store':
+        specifier: workspace:*
+        version: link:../state-store
+      '@foundry/visual-qa':
+        specifier: workspace:*
+        version: link:../visual-qa
 
   packages/state-store:
     dependencies:
