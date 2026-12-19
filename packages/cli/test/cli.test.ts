@@ -501,4 +501,252 @@ describe("@foundry/cli — All 7 Subcommands (`init`, `doctor`, `enqueue`, `stat
       await runtime2.stop();
     }
   });
+
+  it("drives the 3-step Web Workbench HTTP flow end-to-end: onboard zero-lockfile repo, dispatch task, inspect diff, and export branch to source repo", async () => {
+    const repoDir = path.join(tempRoot, "acme-workbench-app");
+    fs.mkdirSync(path.join(repoDir, "src"), { recursive: true });
+    execFileSync("git", ["init", "-b", "main"], { cwd: repoDir, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "LogiBricks.AI Labs"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+    execFileSync("git", ["config", "user.email", "contact@logibricks.ai"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+    fs.writeFileSync(
+      path.join(repoDir, "src/pricing.mjs"),
+      [
+        "export function calcTotal(subtotal, coupon) {",
+        "  return subtotal - coupon;",
+        "}",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    execFileSync("git", ["add", "-A"], { cwd: repoDir, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "chore: seed zero-lockfile pricing module"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+
+    const makeDrivers = () => [
+      new ScriptedFakeAgentDriver({
+        driverId: "claude-code",
+        modelFamily: "anthropic",
+        handler: (req) => {
+          const wt = req.worktreePath;
+          fs.writeFileSync(
+            path.join(wt, "src/pricing.mjs"),
+            [
+              "export function calcTotal(subtotal, coupon) {",
+              "  return Math.max(0, subtotal - coupon);",
+              "}",
+              "",
+            ].join("\n"),
+            "utf8",
+          );
+          fs.writeFileSync(
+            path.join(wt, "src/pricing.test.mjs"),
+            [
+              'import test from "node:test";',
+              'import assert from "node:assert/strict";',
+              'import { calcTotal } from "./pricing.mjs";',
+              'test("clamps negative totals to zero", () => {',
+              "  assert.equal(calcTotal(50, 80), 0);",
+              "  assert.equal(calcTotal(100, 25), 75);",
+              "});",
+              "",
+            ].join("\n"),
+            "utf8",
+          );
+          execFileSync("git", ["add", "-A"], { cwd: wt, stdio: "ignore" });
+          const msg = [
+            "fix(pricing): clamp negative coupon totals to zero",
+            "",
+            "Prevent coupon discounts larger than subtotal from returning negative totals.",
+            "",
+            "Before-fix reproduction (base HEAD):",
+            "- calcTotal(50, 80) returned -30 instead of 0",
+            "",
+            "Verified (local worktree):",
+            "- node --test src/pricing.test.mjs: PASS",
+            "- Revert-to-Red check: reverted src/pricing.mjs to base HEAD and confirmed runtime AssertionError (-30 !== 0)",
+            "",
+            "Not run: production deployment.",
+          ].join("\n");
+          execFileSync("git", ["commit", "-m", msg], { cwd: wt, stdio: "ignore" });
+          return { ok: true, outputText: "Fixed calcTotal floor clamp." };
+        },
+      }),
+      new ScriptedFakeAgentDriver({
+        driverId: "codex",
+        modelFamily: "openai",
+        handler: () => ({
+          ok: true,
+          outputText: JSON.stringify({
+            approved: true,
+            summary: "Orthogonal review verified floor clamp and Revert-to-Red test.",
+          }),
+        }),
+      }),
+    ];
+
+    const runtime = new FoundryDaemonRuntime({
+      dataDir: path.join(tempRoot, "workbench-data"),
+      worktreeRoot: path.join(tempRoot, "worktrees.repo"),
+      allowTempRootForTesting: true,
+      hmacSecret: CLI_HMAC_SECRET,
+      host: "127.0.0.1",
+      port: 0,
+      pollIntervalMs: 60_000,
+      shadowMergeOnly: true,
+      clock,
+      customDrivers: makeDrivers(),
+    });
+
+    const started = await runtime.start();
+    try {
+      // 1. Token-free `/api/v1/status` never exposes `workbenchSession`, while `/api/v1/dashboard/state` issues signed session token.
+      const publicStatus = (await (await fetch(`${started.webhookBaseUrl}/api/v1/status`)).json()) as Record<
+        string,
+        unknown
+      >;
+      expect(publicStatus.workbenchSession).toBeUndefined();
+
+      const dashHtml = await (await fetch(`${started.webhookBaseUrl}/dashboard`)).text();
+      expect(dashHtml).toContain("1. 接入本地 Git 项目仓库");
+      expect(dashHtml).toContain("一键采纳并导出分支回原仓库");
+
+      const dashState1 = (await (
+        await fetch(`${started.webhookBaseUrl}/api/v1/dashboard/state`)
+      ).json()) as {
+        workbenchSession: { timestampSec: number; token: string };
+        projects: Array<{ id: string; sourceRepoPath: string | null }>;
+      };
+      expect(dashState1.workbenchSession.token).toMatch(/^[0-9a-f]{64}$/);
+
+      // 2. Missing or forged Workbench token fails closed with 401.
+      const unauthRes = await fetch(`${started.webhookBaseUrl}/api/v1/workbench/projects`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo_path: repoDir }),
+      });
+      expect(unauthRes.status).toBe(401);
+
+      const authHeaders = {
+        "Content-Type": "application/json",
+        "X-Foundry-Timestamp": String(dashState1.workbenchSession.timestampSec),
+        "X-Foundry-Workbench-Token": dashState1.workbenchSession.token,
+      };
+
+      // 3. Step 1: Onboard zero-lockfile local Git repository.
+      const onboardRes = await fetch(`${started.webhookBaseUrl}/api/v1/workbench/projects`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ repo_path: repoDir }),
+      });
+      expect(onboardRes.status).toBe(200);
+      const onboardJson = (await onboardRes.json()) as {
+        status: string;
+        project: { projectId: string; sourceRepoPath: string };
+      };
+      expect(onboardJson.status).toBe("onboarded");
+      expect(onboardJson.project.projectId).toBe("acme-workbench-app");
+      expect(fs.realpathSync(onboardJson.project.sourceRepoPath)).toBe(fs.realpathSync(repoDir));
+
+      const adaptedManifest = loadCartridgeManifestFile(path.join(repoDir, ".foundry/manifest.yaml"));
+      expect(adaptedManifest.verification.targeted_test_cmd).toBe("node --test {{test_files}}");
+      expect(adaptedManifest.sandbox.install_cmd).toBe("node --version");
+
+      // 4. Step 2: Enqueue task via Workbench API (`enqueueWorkbenchTask` triggers immediate background tick).
+      const enqueueRes = await fetch(`${started.webhookBaseUrl}/api/v1/workbench/tasks`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          project_id: "acme-workbench-app",
+          title: "Clamp negative coupon totals to zero in src/pricing.mjs",
+          priority: 0,
+        }),
+      });
+      expect(enqueueRes.status).toBe(200);
+      const enqueueJson = (await enqueueRes.json()) as {
+        status: string;
+        task: { id: string };
+      };
+      expect(enqueueJson.status).toBe("enqueued");
+      const taskId = enqueueJson.task.id;
+
+      // Wait briefly for the immediate background tick (or runSingleTick fallback) to reach READY_TO_MERGE.
+      for (let i = 0; i < 40; i += 1) {
+        if (runtime.stateStore.getTask(taskId)?.state === "READY_TO_MERGE") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (runtime.stateStore.getTask(taskId)?.state !== "READY_TO_MERGE") {
+        await runtime.runSingleTick({ evaluateSoaks: false });
+      }
+      const readyTask = runtime.stateStore.getTask(taskId)!;
+      expect(readyTask.state).toBe("READY_TO_MERGE");
+      expect(readyTask.worktree_path && fs.existsSync(readyTask.worktree_path)).toBe(true);
+
+      // 5. Step 3a: Inspect unified Git diff & Commit Audit Ledger via `/api/v1/tasks/:taskId/diff`.
+      const diffRes1 = await fetch(
+        `${started.webhookBaseUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/diff`,
+      );
+      expect(diffRes1.status).toBe(200);
+      const diffJson1 = (await diffRes1.json()) as {
+        canDeliverToSourceRepo: boolean;
+        patchText: string;
+        commitMessage: string;
+        headSha: string;
+      };
+      expect(diffJson1.canDeliverToSourceRepo).toBe(true);
+      expect(diffJson1.patchText).toContain("+  return Math.max(0, subtotal - coupon);");
+      expect(diffJson1.commitMessage).toContain("Before-fix reproduction (base HEAD):");
+
+      // 6. Step 3b: One-click deliver/export branch back to the user's local Git repository!
+      const deliverRes = await fetch(
+        `${started.webhookBaseUrl}/api/v1/workbench/tasks/${encodeURIComponent(taskId)}/deliver`,
+        {
+          method: "POST",
+          headers: authHeaders,
+          body: JSON.stringify({}),
+        },
+      );
+      expect(deliverRes.status).toBe(200);
+      const deliverJson = (await deliverRes.json()) as {
+        status: string;
+        exportedBranch: string;
+        commitSha: string;
+        taskState: string;
+      };
+      expect(deliverJson.status).toBe("delivered");
+      expect(deliverJson.exportedBranch).toBe(`foundry/${taskId}`);
+      expect(deliverJson.taskState).toBe("COMPLETED");
+
+      // Verify branch exists inside the original local Git repository without dirtying working tree `main`!
+      const exportedSha = execFileSync(
+        "git",
+        ["-C", repoDir, "rev-parse", `refs/heads/foundry/${taskId}`],
+        { encoding: "utf8" },
+      ).trim();
+      expect(exportedSha).toBe(deliverJson.commitSha);
+      const activeBranch = execFileSync("git", ["-C", repoDir, "rev-parse", "--abbrev-ref", "HEAD"], {
+        encoding: "utf8",
+      }).trim();
+      expect(activeBranch).toBe("main");
+
+      // Verify temporary Crucible worktree was reaped AND diff endpoint still works from bare mirror ref!
+      expect(fs.existsSync(readyTask.worktree_path!)).toBe(false);
+      const diffRes2 = await fetch(
+        `${started.webhookBaseUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/diff`,
+      );
+      expect(diffRes2.status).toBe(200);
+      const diffJson2 = (await diffRes2.json()) as { patchText: string; state: string };
+      expect(diffJson2.state).toBe("COMPLETED");
+      expect(diffJson2.patchText).toContain("+  return Math.max(0, subtotal - coupon);");
+    } finally {
+      await runtime.stop();
+    }
+  });
 });

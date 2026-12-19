@@ -10,7 +10,7 @@ import {
   renderPrometheusMetrics,
   type SlotUsageTelemetry,
 } from "./observability.js";
-import type { InboundWebhookRequest } from "./ports.js";
+import type { InboundWebhookRequest, WorkbenchControllerPort } from "./ports.js";
 
 export interface DecisionWebhookServerOptions {
   gateway: DecisionGatewayService;
@@ -18,6 +18,7 @@ export interface DecisionWebhookServerOptions {
   port?: number;
   maxBodyBytes?: number;
   slotTelemetryProvider?: () => SlotUsageTelemetry;
+  workbench?: WorkbenchControllerPort;
   tls?: {
     key: string | Buffer;
     cert: string | Buffer;
@@ -30,6 +31,8 @@ function mapFailClosedCodeToHttpStatus(code: FailClosedError["code"]): number {
       return 401;
     case "UNAUTHORIZED_ACTOR":
       return 403;
+    case "UNKNOWN_READ_FAILURE":
+      return 404;
     case "TICKET_EXPIRED":
       return 410;
     case "REPLAY_DETECTED":
@@ -106,6 +109,7 @@ export class DecisionWebhookServer {
   private readonly isTls: boolean;
   private readonly sockets = new Set<net.Socket>();
   private readonly slotTelemetryProvider?: () => SlotUsageTelemetry;
+  private readonly workbench?: WorkbenchControllerPort;
   private readonly startedAtMs: number;
   private boundPort: number | null = null;
 
@@ -116,6 +120,7 @@ export class DecisionWebhookServer {
     this.maxBodyBytes = options.maxBodyBytes ?? 256 * 1024;
     this.isTls = options.tls !== undefined;
     this.slotTelemetryProvider = options.slotTelemetryProvider;
+    this.workbench = options.workbench;
     this.startedAtMs = this.gateway.clock.nowMs();
 
     const handler = (req: http.IncomingMessage, res: http.ServerResponse): void => {
@@ -206,6 +211,7 @@ export class DecisionWebhookServer {
     return buildControlPlaneStatusSnapshot({
       stateStore: this.gateway.stateStore,
       slots: this.slotTelemetryProvider?.(),
+      projects: this.workbench?.listProjects(),
       startedAtMs: this.startedAtMs,
       nowMs: this.gateway.clock.nowMs(),
       ...(includeSignedActions ? { actionSigner: this.gateway.signer } : {}),
@@ -274,6 +280,18 @@ export class DecisionWebhookServer {
         return;
       }
 
+      const taskDiffMatch = /^\/api\/v1\/tasks\/([^/]+)\/diff$/.exec(pathname);
+      if (method === "GET" && taskDiffMatch?.[1]) {
+        if (!this.workbench) {
+          this.writeJson(res, 501, { error: "Workbench controller not attached" });
+          return;
+        }
+        const taskId = decodeURIComponent(taskDiffMatch[1]);
+        const diffReport = await this.workbench.inspectTaskDiff(taskId);
+        this.writeJson(res, 200, diffReport as unknown as Record<string, unknown>);
+        return;
+      }
+
       if (method === "GET" && pathname === "/api/v1/dashboard/state") {
         this.writeJson(
           res,
@@ -292,6 +310,92 @@ export class DecisionWebhookServer {
       const headers = normalizeHeaders(req.headers);
       const rawBody =
         method === "POST" ? await readRawBodyBounded(req, this.maxBodyBytes) : Buffer.alloc(0);
+
+      // Workbench Operator Mutations (protected by 15m server-signed X-Foundry-Workbench-Token)
+      if (method === "POST" && pathname.startsWith("/api/v1/workbench/")) {
+        if (!this.workbench) {
+          this.writeJson(res, 501, { error: "Workbench controller not attached" });
+          return;
+        }
+        let parsedBody: Record<string, unknown>;
+        try {
+          parsedBody =
+            rawBody.length > 0 ? (JSON.parse(rawBody.toString("utf8")) as Record<string, unknown>) : {};
+        } catch (err) {
+          throw new FailClosedError("PARSE_FAILURE", "Malformed JSON request body", { cause: err });
+        }
+
+        const tsSec = Number(
+          headers["x-foundry-timestamp"] ??
+            headers["x-foundry-workbench-timestamp"] ??
+            parsedBody.timestamp_sec ??
+            "",
+        );
+        const wbToken =
+          headers["x-foundry-workbench-token"] ??
+          (typeof parsedBody.workbench_token === "string" ? parsedBody.workbench_token : undefined);
+
+        this.gateway.signer.verifyWorkbenchSessionToken({
+          timestampSec: tsSec,
+          token: wbToken,
+          clock: this.gateway.clock,
+        });
+
+        if (pathname === "/api/v1/workbench/projects") {
+          const repoPath = typeof parsedBody.repo_path === "string" ? parsedBody.repo_path.trim() : "";
+          const projectId =
+            typeof parsedBody.project_id === "string" && parsedBody.project_id.trim().length > 0
+              ? parsedBody.project_id.trim()
+              : undefined;
+          const repoSlug =
+            typeof parsedBody.repo_slug === "string" && parsedBody.repo_slug.trim().length > 0
+              ? parsedBody.repo_slug.trim()
+              : undefined;
+          if (!repoPath) {
+            throw new FailClosedError("SCHEMA_INVALID", "repo_path is required");
+          }
+          const onboarded = await this.workbench.onboardLocalRepository({
+            repoPath,
+            projectId,
+            repoSlug,
+          });
+          this.writeJson(res, 200, { status: "onboarded", project: onboarded });
+          return;
+        }
+
+        if (pathname === "/api/v1/workbench/tasks") {
+          const projectId =
+            typeof parsedBody.project_id === "string" ? parsedBody.project_id.trim() : "";
+          const title = typeof parsedBody.title === "string" ? parsedBody.title.trim() : "";
+          const priority =
+            typeof parsedBody.priority === "number" ? Math.trunc(parsedBody.priority) : 1;
+          if (!projectId || !title) {
+            throw new FailClosedError("SCHEMA_INVALID", "project_id and title are required");
+          }
+          const enqueued = await this.workbench.enqueueTask({
+            projectId,
+            title,
+            priority,
+          });
+          this.writeJson(res, 200, { status: "enqueued", ...enqueued });
+          return;
+        }
+
+        const deliverMatch = /^\/api\/v1\/workbench\/tasks\/([^/]+)\/deliver$/.exec(pathname);
+        if (deliverMatch?.[1]) {
+          const taskId = decodeURIComponent(deliverMatch[1]);
+          const branchName =
+            typeof parsedBody.branch_name === "string" && parsedBody.branch_name.trim().length > 0
+              ? parsedBody.branch_name.trim()
+              : undefined;
+          const delivered = await this.workbench.deliverTaskBranch({
+            taskId,
+            branchName,
+          });
+          this.writeJson(res, 200, { status: "delivered", ...delivered });
+          return;
+        }
+      }
 
       // Route 0: POST /api/v1/dashboard/decide (Pre-signed Dashboard UI action button resolution)
       if (method === "POST" && pathname === "/api/v1/dashboard/decide") {

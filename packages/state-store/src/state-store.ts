@@ -581,6 +581,43 @@ export class FoundryStateStore {
     };
   }
 
+  public listProjects(): RegisteredProject[] {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT * FROM projects ORDER BY updated_at DESC, id ASC")
+      .all() as Array<{
+      id: string;
+      repo: string;
+      manifest_json: string;
+      bare_mirror_path: string | null;
+      created_at: string;
+      updated_at: string;
+    }>;
+
+    return rows.map((row) => {
+      const rawManifest = parseJsonFailClosed<unknown>(
+        row.manifest_json,
+        `projects.id=${row.id}`,
+      );
+      const parsed = CartridgeManifestSchema.safeParse(rawManifest);
+      if (!parsed.success) {
+        throw new FailClosedError(
+          "UNKNOWN_STATE_STORE_FAILURE",
+          `Stored manifest for project "${row.id}" failed schema verification`,
+          { details: { issues: parsed.error.issues } },
+        );
+      }
+      return {
+        id: row.id,
+        repo: row.repo,
+        manifest: parsed.data,
+        bareMirrorPath: row.bare_mirror_path,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    });
+  }
+
   public createPairedCapsule(input: {
     id: string;
     upstreamTaskId: string;

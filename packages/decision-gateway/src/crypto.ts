@@ -237,4 +237,34 @@ export class DecisionHmacSigner {
       throw new FailClosedError("SIGNATURE_INVALID", "Invalid status request HMAC-SHA256");
     }
   }
+
+  public signWorkbenchSessionToken(timestampSec: number): string {
+    return this.hmacHex(`foundry-workbench:v1:${String(Math.trunc(timestampSec))}`);
+  }
+
+  public verifyWorkbenchSessionToken(input: {
+    timestampSec: number;
+    token: string | undefined;
+    clock: Clock;
+    maxSkewSec?: number;
+  }): void {
+    if (!input.token) {
+      throw new FailClosedError("SIGNATURE_INVALID", "Missing workbench session HMAC token");
+    }
+    if (!Number.isInteger(input.timestampSec) || input.timestampSec <= 0) {
+      throw new FailClosedError("SIGNATURE_INVALID", "Invalid workbench action timestamp");
+    }
+    const maxSkewSec = input.maxSkewSec ?? 900;
+    const nowSec = Math.floor(input.clock.nowMs() / 1000);
+    if (Math.abs(nowSec - input.timestampSec) > maxSkewSec) {
+      throw new FailClosedError(
+        "SIGNATURE_INVALID",
+        "Workbench session token expired; refresh /dashboard and retry",
+      );
+    }
+    const expected = this.signWorkbenchSessionToken(input.timestampSec);
+    if (!timingSafeHexEqual(expected, stripSha256Prefix(input.token))) {
+      throw new FailClosedError("SIGNATURE_INVALID", "Invalid workbench session HMAC-SHA256");
+    }
+  }
 }
