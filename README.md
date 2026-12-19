@@ -16,8 +16,8 @@ A standalone, polyglot-agnostic autonomous software R&D control plane for engine
 
 ## Status
 
-**v0.1.0-alpha (Milestones 1–5 Complete — Full Control Plane, `foundry` CLI, 8-Trap Proving Ground, Multi-Repo Shadow Burn-In & 24/7 `launchd` Daemon Verified).**  
-All nine workspace packages (`@foundry/contracts`, `@foundry/state-store`, `@foundry/crucible-sandbox`, `@foundry/anvil-gates`, `@foundry/agent-drivers`, `@foundry/visual-qa`, `@foundry/decision-gateway`, `@foundry/orchestrator`, and `@foundry/cli`), subsystem specifications ([docs/subsystems/README.md](docs/subsystems/README.md)), enterprise webhook adapters (`CLI`, `GitHub`, `WeCom`, `Slack`, `Feishu`), local telemetry console (`/dashboard` & `/metrics`), macOS 24/7 daemon installer ([deploy/macos-launchd/README.md](deploy/macos-launchd/README.md)), Tier-1/Tier-4 chaos & 72h burn-in suites (`tests/chaos/`), and Tier-2/Tier-3 single-repo & multi-repo proving ground suites (`tests/proving-ground/`) are implemented and verified.
+**v0.1.0-alpha (Milestones 1–5 Complete — Full Control Plane, Bilingual 3-Step Web Workbench Cockpit, `foundry` CLI, Docker Trial Stack, 8-Trap Proving Ground & 24/7 `launchd` Daemon Verified).**  
+All nine workspace packages (`@foundry/contracts`, `@foundry/state-store`, `@foundry/crucible-sandbox`, `@foundry/anvil-gates`, `@foundry/agent-drivers`, `@foundry/visual-qa`, `@foundry/decision-gateway`, `@foundry/orchestrator`, and `@foundry/cli`), subsystem specifications ([docs/subsystems/README.md](docs/subsystems/README.md)), enterprise webhook adapters (`CLI`, `GitHub`, `WeCom`, `Slack`, `Feishu`), bilingual (`中文 / EN`) 3-step Web Workbench Cockpit & Prometheus metrics (`/dashboard` & `/metrics`), Docker local trial stack ([deploy/docker/README.md](deploy/docker/README.md)), macOS 24/7 daemon installer ([deploy/macos-launchd/README.md](deploy/macos-launchd/README.md)), Tier-1/Tier-4 chaos & 72h burn-in suites (`tests/chaos/`), and Tier-2/Tier-3 single-repo & multi-repo proving ground suites (`tests/proving-ground/`) are implemented and verified.
 
 ---
 
@@ -45,29 +45,58 @@ Most multi-agent coding pipelines collapse after a few hundred commits because t
 - **Node.js** `>= 22.0.0`
 - **pnpm** `>= 10.0.0`
 - **Git** `>= 2.40` (with `git worktree` support)
-- **Host OS**: macOS (`launchd` 24/7 host supported) or Linux (`systemd`)
-- At least two headless coding agent CLIs installed on `PATH` for orthogonal pairing (e.g., `claude`, `codex`, `agy`, `cursor-agent`)
+- **Host OS**: macOS (`launchd` 24/7 host supported), Linux (`systemd`), or Docker (`node:24-slim`)
+- At least two headless coding agent CLIs installed on `PATH` from distinct model families for orthogonal pairing (e.g., `codex`, `grok`, `kimi`, `claude`, `agy`, `cursor-agent`)
 
 ---
 
 ## Quick start
 
+### 1. Install & Launch the Web Workbench Cockpit
+
 ```bash
 git clone https://github.com/logibricks-io/open-agentic-foundry.git
 cd open-agentic-foundry
 
-cp .env.example .env.local
 pnpm install
 pnpm build
 
-# Verify host toolchain, agent CLIs, worktree root, and SQLite WAL store
+# Verify host toolchain, orthogonal agent CLIs, worktree root, and SQLite WAL store
 pnpm foundry doctor
 
-# Generate a `.foundry/manifest.yaml` cartridge in a target repository
-pnpm foundry init --target /path/to/target-repo
+# Start the control plane in safe Shadow Delivery mode (never mutates your checked-out branch)
+export FOUNDRY_WORKTREE_ROOT="$HOME/Documents/GitHub/worktrees.repo"
+export FOUNDRY_DECISION_HMAC_SECRET="$(openssl rand -hex 32)"
+export FOUNDRY_DRIVER_IMPLEMENTER="codex"
+export FOUNDRY_DRIVER_REVIEWER="grok"
+pnpm foundry daemon start --shadow-merge
+```
 
-# Start the local control-plane daemon & webhook ingress
-pnpm foundry daemon start
+Open **`http://127.0.0.1:4310/dashboard`** (supports one-click **`中文 / EN`** switching) to run the complete 3-step loop in your browser:
+
+1. **Step 1 — Connect Local Git Repository**: Paste any local Git directory path (e.g. `~/workspace/my-service`) and click **Connect / Sync Repo**. Foundry auto-detects the language/test stack, scaffolds `.foundry/manifest.yaml`, and creates an isolated bare mirror without touching your active working tree.
+2. **Step 2 — Dispatch Engineering Task**: Choose priority (`P0–P3`), enter your requirement, and click **Dispatch Task Now**. Foundry provisions an isolated `git worktree` Crucible, runs the Implementer, enforces Anvil Gates `G1–G4` (including physical `Revert-to-Red` proof and non-blocking `AWAITING_HUMAN` redline approval cards right in the browser), and runs an orthogonal Adversarial Reviewer.
+3. **Step 3 — Inspect Highlighted Diff & One-Click Deliver Branch**: Open **DIFF & DELIVER** on any `READY_TO_MERGE` task to review the syntax-highlighted unified Git diff, Gate `G4` Commit Audit Ledger, and SHA-256 hash-chained audit trail, then click **Deliver Branch to Local Repo** to export `foundry/<taskId>` cleanly into your source repository and reap the temporary worktree.
+
+### 2. Headless CLI Commands
+
+```bash
+# Scaffold `.foundry/manifest.yaml` and optional `.foundry/guards.mjs` die in a target repository
+pnpm foundry init --target /path/to/target-repo --with-guard-die
+
+# Enqueue a task directly from the terminal or CI
+pnpm foundry enqueue \
+  --register-manifest /path/to/target-repo/.foundry/manifest.yaml \
+  --source-repo /path/to/target-repo \
+  --title "Clamp negative coupon discounts in src/pricing.ts" \
+  --priority 1
+
+# Inspect queue state, open DecisionTickets, or a single task's SHA-256 audit chain
+pnpm foundry status
+pnpm foundry status --task <task-id> --json
+
+# Resolve an open DecisionTicket from the terminal
+pnpm foundry decide <ticket-id> --option unlock-redline --sha <candidate-sha>
 ```
 
 ---
@@ -81,11 +110,11 @@ pnpm foundry daemon start
 | `FOUNDRY_WORKTREE_ROOT` | yes | Unified directory where isolated per-task git worktrees (`Crucibles`) are created and reaped. |
 | `FOUNDRY_LIGHT_SLOTS` | no | Max concurrent light tasks (triage, coding, single-file tests; default `4`). |
 | `FOUNDRY_HEAVY_VERIFY_SLOTS` | no | Max concurrent full builds, benchmark runs, or Playwright 2x recordings (default `1`). |
-| `GITHUB_TOKEN` | yes | Scoped token for reading issues/PRs and publishing verified branches/releases on target cartridges. |
-| `FOUNDRY_DRIVER_IMPLEMENTER` | yes | Primary coding agent CLI driver (`claude-code`, `codex`, `antigravity`, `cursor`). |
-| `FOUNDRY_DRIVER_REVIEWER` | yes | Orthogonal adversarial reviewer CLI driver (recommended from a distinct model family). |
+| `GITHUB_TOKEN` | no | Scoped token for reading remote GitHub issues/PRs and publishing releases (not needed for local Git Workbench delivery). |
+| `FOUNDRY_DRIVER_IMPLEMENTER` | yes | Primary coding agent CLI driver (`claude-code`, `codex`, `grok`, `kimi`, `antigravity`, `cursor`, `zcode`). |
+| `FOUNDRY_DRIVER_REVIEWER` | yes | Orthogonal adversarial reviewer CLI driver from a distinct model family (e.g., `grok` or `kimi` when implementer is `codex`). |
 | `FOUNDRY_DRIVER_ARCHITECT_VQA` | no | Multimodal agent driver for UI Playwright 2x scene planning and nightly retro audits. |
-| `FOUNDRY_DECISION_CHANNELS` | no | Enabled human-in-the-loop channels (`local-api,github-comment,wecom-card,slack-webhook`). |
+| `FOUNDRY_DECISION_CHANNELS` | no | Enabled human-in-the-loop channels (`local-api,github-comment,wecom-card,slack-webhook,feishu-card`). |
 | `FOUNDRY_DECISION_HMAC_SECRET` | yes | 32-byte hex secret signing outbound `DecisionTicket` tokens and inbound callbacks. |
 
 Secrets come from the environment. Never commit them. See [.env.example](.env.example) for the complete template.
