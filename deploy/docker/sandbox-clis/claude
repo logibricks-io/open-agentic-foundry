@@ -47,7 +47,8 @@ emitNdjson({
   message: { content: "[sandbox-claude] Inspecting Crucible worktree and task prompt..." },
 });
 
-const isRedlineTask = /\b(?:redline|workflow)\b/i.test(prompt);
+const taskTitleHeader = prompt.split(/\r?\n/, 1)[0] ?? "";
+const isRedlineTask = /\b(?:redline|workflow)\b/i.test(taskTitleHeader);
 
 fs.mkdirSync(path.join(cwd, "tests"), { recursive: true });
 

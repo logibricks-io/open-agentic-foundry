@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ScriptedFakeAgentDriver } from "@foundry/agent-drivers";
 import { FrozenClock, loadCartridgeManifestFile } from "@foundry/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -748,5 +749,45 @@ describe("@foundry/cli — All 7 Subcommands (`init`, `doctor`, `enqueue`, `stat
     } finally {
       await runtime.stop();
     }
+  });
+
+  it("keeps Docker sandbox stand-in CLI strictly scoped to the task title header when orchestrator completion contracts mention redline globs", () => {
+    const sandboxShimPath = fileURLToPath(
+      new URL("../../../deploy/docker/sandbox-clis/claude", import.meta.url),
+    );
+    const repoDir = path.join(tempRoot, "docker-shim-repo");
+    fs.mkdirSync(path.join(repoDir, "src"), { recursive: true });
+    execFileSync("git", ["init", "-b", "main"], { cwd: repoDir, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "LogiBricks.AI Labs"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+    execFileSync("git", ["config", "user.email", "contact@logibricks.ai"], {
+      cwd: repoDir,
+      stdio: "ignore",
+    });
+    fs.writeFileSync(
+      path.join(repoDir, "src/discount.mjs"),
+      "export function calcNet(price, discount) {\n  return price - discount - 1;\n}\n",
+      "utf8",
+    );
+    execFileSync("git", ["add", "-A"], { cwd: repoDir, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "chore: seed discount"], { cwd: repoDir, stdio: "ignore" });
+
+    const multiLinePrompt = [
+      "Task demo-bugfix-001: Fix off-by-one net discount bug and clamp negative discount in src/discount.mjs",
+      "Turn 1",
+      "MANDATORY COMPLETION CONTRACT (Anvil Gates G1-G4):",
+      "2. Avoid touching redline files (.github/workflows/**, .foundry/manifest.yaml, **/package.json) unless explicitly requested.",
+    ].join("\n");
+
+    execFileSync(
+      process.execPath,
+      [sandboxShimPath, "-p", multiLinePrompt, "--output-format", "stream-json"],
+      { cwd: repoDir, stdio: "ignore" },
+    );
+
+    expect(fs.existsSync(path.join(repoDir, "tests/discount.test.mjs"))).toBe(true);
+    expect(fs.existsSync(path.join(repoDir, ".github/workflows/nightly-audit.yml"))).toBe(false);
   });
 });
