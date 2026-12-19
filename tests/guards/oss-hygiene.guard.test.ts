@@ -8,6 +8,7 @@ import {
   scanBufferForViolations,
   scanWorkspaceForOssViolations,
 } from "../../scripts/guard-oss.mjs";
+import { verifyCommitAuditLedgerMessage } from "../../scripts/guard-commit.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -123,5 +124,44 @@ describe("Die Guard: Public Open-Source Zero-Leakage Hygiene (guard:oss)", () =>
       fs.chmodSync(unreadableFile, 0o600);
       fs.rmSync(tempWorkspace, { recursive: true, force: true });
     }
+  });
+
+  it("validates Gate G4 commit ledgers and rejects missing Revert-to-Red / Broken-by-hand evidence via guard:commit", async () => {
+    const missingRevertMsg = [
+      "docs(readme): document quickstart flow",
+      "",
+      "Add quickstart steps for operators.",
+      "",
+      "Before-fix reproduction (base HEAD):",
+      "- Missing quickstart steps",
+      "",
+      "Verified (local worktree):",
+      "- pnpm guard:oss: PASS",
+      "",
+      "Not run: runtime tests.",
+    ].join("\n");
+
+    await expect(verifyCommitAuditLedgerMessage(missingRevertMsg)).rejects.toThrow(
+      /Revert-to-Red check|Broken-by-hand check/,
+    );
+
+    const validMsg = [
+      "feat(guards): add local pnpm guard:commit Gate G4 verifier",
+      "",
+      "Expose scripts/guard-commit.mjs so local commits validate Gate G4 before push.",
+      "",
+      "Before-fix reproduction (base HEAD):",
+      "- Commit missing Broken-by-hand check passed local guard:oss and failed CI Gate G4.",
+      "",
+      "Verified (local worktree):",
+      "- pnpm guard:oss && pnpm test: PASS",
+      "- Broken-by-hand check: omitted Revert-to-Red bullet and confirmed guard:commit fails closed.",
+      "",
+      "Not run: production deployment.",
+    ].join("\n");
+
+    const parsed = await verifyCommitAuditLedgerMessage(validMsg);
+    expect(parsed.type).toBe("feat");
+    expect(parsed.scope).toBe("guards");
   });
 });

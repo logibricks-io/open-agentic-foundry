@@ -41,14 +41,7 @@ jobs:
         run: pnpm test
 
       - name: Gate G4 — Verify Commit Audit Ledger on Recent Commits
-        run: |
-          node --input-type=module -e '
-            import { execFileSync } from "node:child_process";
-            import { parseCommitAuditLedger } from "./packages/contracts/dist/index.js";
-            const msg = execFileSync("git", ["log", "-1", "--format=%B", "HEAD"], { encoding: "utf8" });
-            const parsed = parseCommitAuditLedger(msg);
-            console.log("[Gate G4 OK]", parsed.type, parsed.scope, "->", parsed.subject);
-          '
+        run: pnpm guard:commit
 
   docker-build:
     name: Reproducible Multi-Stage Docker Image Build

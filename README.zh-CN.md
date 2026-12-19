@@ -147,6 +147,7 @@ open-agentic-foundry/
 
 ```bash
 pnpm guard:oss           # 开源零泄露、密钥、二进制文件与架构边界极速守卫 (< 5s)
+pnpm guard:commit        # 推送前对最新提交执行 Gate G4 提交审计台账合规校验
 pnpm typecheck           # 全工作区 TypeScript 类型与工程引用检查
 pnpm test                # 全套守卫、单测、Tier-1/4 混沌与 Tier-2/3 对抗试炼场测试
 pnpm test:chaos          # Tier-1 进程强杀崩溃恢复、租约护栏与 72 小时无人值守烤机套件

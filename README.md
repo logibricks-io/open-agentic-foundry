@@ -147,6 +147,7 @@ open-agentic-foundry/
 
 ```bash
 pnpm guard:oss           # Zero-leakage, secret, binary, and architectural boundary dies (< 5s)
+pnpm guard:commit        # Gate G4 CommitAuditLedger verification on HEAD before git push
 pnpm typecheck           # Workspace-wide TypeScript project references check
 pnpm test                # Full deterministic guard, unit, chaos & 8-trap proving-ground suite
 pnpm test:chaos          # Tier-1 SIGKILL crash-recovery, lease-fencing & 72h burn-in chaos suite

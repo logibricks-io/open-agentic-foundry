@@ -18,6 +18,7 @@
   "scripts": {
     "foundry": "node ./packages/cli/bin/foundry.mjs",
     "guard:oss": "node ./scripts/guard-oss.mjs",
+    "guard:commit": "node ./scripts/guard-commit.mjs",
     "build": "tsc -b",
     "typecheck": "tsc -b && tsc --noEmit -p tsconfig.tests.json",
     "test": "tsc -b && vitest run",
